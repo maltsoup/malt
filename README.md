@@ -110,6 +110,12 @@ catch-all route so it only matches same-origin requests. Upstream returned
 fail; that blocked the cross-origin kernel, initrd and rootfs downloads.
 The worker is registered as `anura-sw.js?v=2` so the fix is picked up.
 
+Two networking fixes are patched into the same build: `WispBus` now maps
+incoming stream IDs back to the ID each virtual client sent (v86 keys its
+TCP connections by them, and its streams stalled once libcurl had consumed
+bus IDs), and `Networking.fetch` invokes the fallback `window.fetch` with
+the right receiver before libcurl loads.
+
 The browser needs WebAssembly and a service worker (both GitHub Pages
 compatible). GitHub Pages cannot send COOP/COEP, so the page is not
 cross-origin isolated; AnuraOS's Linux VM does not use SharedArrayBuffer and
