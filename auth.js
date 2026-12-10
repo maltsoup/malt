@@ -57,6 +57,9 @@
   function setSignedIn(next) {
     session = next;
     openButton.textContent = next ? 'Log out' : 'Log in';
+    for (const element of document.querySelectorAll('[data-auth-only]')) {
+      element.hidden = !next;
+    }
   }
 
   async function refreshSession() {

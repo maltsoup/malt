@@ -8,6 +8,8 @@ text, a link to unkernel, and a white login button in the top-right corner.
 - `index.html` — page markup.
 - `styles.css` — flat dark theme.
 - `auth.js` — username/password login via Supabase.
+- `files.html` — the signed-in file storage page.
+- `files.js` — storage UI and presigned upload/download handling.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
 - `unkernel/` — the static unkernel build served at `/unkernel/`.
 - `.nojekyll` — tells GitHub Pages to serve the files as-is.
@@ -74,6 +76,19 @@ Then copy `web/.output/public/` to `unkernel/`, drop the `.br`, `.gz`, and
 Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so the page
 is not cross-origin isolated and runs unkernel without SharedArrayBuffer;
 the kernel still boots normally on one CPU.
+
+## Files
+
+Signed-in accounts get 5 GB of private storage. The **Files** card appears on
+the home page only while a session is active; `files.html` also checks the
+session and shows a login prompt otherwise.
+
+The browser never sees the Hugging Face S3 keys. It calls the `malt-storage`
+Supabase Edge Function with its access token; the function verifies the user,
+maps them to `users/<supabase user id>/` in the private
+`maltsoup/malt-storage` bucket, enforces the 5 GB quota, and returns
+short-lived presigned URLs for uploads and downloads. The function source and
+deployment notes live in `../malt-storage/`.
 
 ## Local preview
 

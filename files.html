@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Files — Malt</title>
+  <meta name="description" content="Private file storage for Malt accounts.">
+  <meta name="theme-color" content="#17191e">
+  <link rel="canonical" href="https://malt.pepr.org/files.html">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/supabase.js?v=2.120.0"></script>
+  <script defer src="files.js?v=1"></script>
+</head>
+<body class="files-page">
+  <header class="files-header">
+    <a class="back-link" href="./">← malt</a>
+    <span class="files-account" data-account hidden></span>
+  </header>
+
+  <main class="files-main">
+    <div class="files-title-row">
+      <div>
+        <h1 class="files-title">Files</h1>
+        <p class="files-sub">Private storage for your Malt account. 5 GB each.</p>
+      </div>
+      <button class="primary-button" type="button" data-upload-open data-upload-top hidden disabled>Upload</button>
+      <input type="file" multiple hidden data-file-input>
+    </div>
+
+    <section class="files-locked" data-locked hidden>
+      <h2 class="files-locked-title">Log in to see your files</h2>
+      <p class="files-locked-text">Your files are private. Sign in with your Malt account first.</p>
+      <a class="primary-button" href="./">Go to log in</a>
+    </section>
+
+    <div class="files-app" data-app hidden>
+      <section class="meter-card" aria-label="Storage used">
+        <div class="meter-head">
+          <span class="meter-used" data-usage>0 B used</span>
+          <span class="meter-total">of 5 GB</span>
+        </div>
+        <div class="meter" role="progressbar" aria-label="Storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-meter-bar>
+          <div class="meter-fill" data-meter style="width: 0%"></div>
+        </div>
+      </section>
+
+      <section class="upload-card" data-drop>
+        <div>
+          <strong class="upload-title">Upload files</strong>
+          <p class="upload-note">Drag files here or choose them from your device.</p>
+        </div>
+        <button class="secondary-button" type="button" data-upload-open>Choose files</button>
+      </section>
+
+      <p class="files-status" data-status role="status" aria-live="polite" hidden></p>
+
+      <section class="files-card" aria-label="Your files">
+        <p class="files-empty" data-empty hidden>No files yet.</p>
+        <div class="file-list" data-list></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
