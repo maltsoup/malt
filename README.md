@@ -142,6 +142,12 @@ Patches applied to the upstream static build:
 The earlier root-layout copy at <https://maltsoup.github.io/> remains as a
 fallback but is no longer linked from the site.
 
+Deployment note: only the repository-root `index.html` belongs to the home
+page. When copying a build, exclude that one file (`--exclude /index.html`);
+a bare `--exclude index.html` also skips `browser/index.html`,
+`apps/fsapp.app/index.html` and `apps/marketplace.app/index.html`, which
+breaks the Browser, Files and Marketplace apps.
+
 The browser needs WebAssembly and a service worker (both GitHub Pages
 compatible). GitHub Pages cannot send COOP/COEP, so the page is not
 cross-origin isolated; AnuraOS's Linux VM does not use SharedArrayBuffer and
