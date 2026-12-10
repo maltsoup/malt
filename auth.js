@@ -14,6 +14,9 @@
   const passwordInput = document.querySelector('[data-auth-password]');
   const errorEl = document.querySelector('[data-auth-error]');
   const submitButton = document.querySelector('[data-auth-submit]');
+  const passwordToggle = document.querySelector('[data-password-toggle]');
+  const registerButton = document.querySelector('[data-register-toggle]');
+  const registerNote = document.querySelector('#register-note');
 
   if (!openButton || !dialog || !form) return;
 
@@ -37,6 +40,20 @@
     errorEl.hidden = !message;
   }
 
+  function setPasswordVisible(visible) {
+    passwordInput.type = visible ? 'text' : 'password';
+    if (passwordToggle) {
+      passwordToggle.setAttribute('aria-pressed', String(visible));
+      passwordToggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    }
+  }
+
+  function setRegisterOpen(open) {
+    if (!registerButton || !registerNote) return;
+    registerNote.hidden = !open;
+    registerButton.setAttribute('aria-expanded', String(open));
+  }
+
   function setSignedIn(next) {
     session = next;
     openButton.textContent = next ? 'Log out' : 'Log in';
@@ -58,6 +75,8 @@
   function openDialog() {
     setError('');
     form.reset();
+    setPasswordVisible(false);
+    setRegisterOpen(false);
     if (!dialog.open) dialog.showModal();
     requestAnimationFrame(() => usernameInput.focus());
   }
@@ -84,7 +103,19 @@
     if (event.target === dialog) closeDialog();
   });
 
-  dialog.addEventListener('close', () => setError(''));
+  dialog.addEventListener('close', () => {
+    setError('');
+    setPasswordVisible(false);
+    setRegisterOpen(false);
+  });
+
+  passwordToggle?.addEventListener('click', () => {
+    setPasswordVisible(passwordInput.type === 'password');
+  });
+
+  registerButton?.addEventListener('click', () => {
+    if (registerNote) setRegisterOpen(registerNote.hidden);
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -117,6 +148,8 @@
     }
 
     form.reset();
+    setPasswordVisible(false);
+    setRegisterOpen(false);
     closeDialog();
     openButton.focus();
   });

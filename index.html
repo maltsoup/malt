@@ -17,45 +17,30 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
-  <script defer src="auth.js?v=minimal"></script>
+  <script defer src="auth.js?v=form"></script>
 </head>
 <body>
   <p class="coming-soon">coming soon</p>
 
-  <div class="controls">
-    <button class="login-button" type="button" data-auth-open>Log in</button>
-    <button class="register-button" type="button" data-register-open aria-haspopup="dialog" aria-controls="register-dialog">Register</button>
-  </div>
+  <button class="login-button" type="button" data-auth-open>Log in</button>
 
   <dialog class="login-dialog" id="auth-dialog" aria-label="Log in">
     <form class="login-panel" data-auth-form novalidate>
       <input class="login-input" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
-      <input class="login-input" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required data-auth-password>
+
+      <div class="password-field">
+        <input class="login-input" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required data-auth-password>
+        <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+          <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+        </button>
+      </div>
+
       <p class="login-error" role="alert" data-auth-error hidden></p>
       <button class="login-submit" type="submit" data-auth-submit>Log in</button>
+      <button class="register-button" type="button" data-register-toggle aria-expanded="false" aria-controls="register-note">Register</button>
+      <p class="register-note" id="register-note" role="status" hidden>Add <code>malths</code> on Discord for an account.</p>
     </form>
   </dialog>
-
-  <dialog class="login-dialog" id="register-dialog" aria-label="Register">
-    <div class="register-panel">
-      <p>Add <code>malths</code> on Discord for an account.</p>
-    </div>
-  </dialog>
-
-  <script>
-    (() => {
-      const button = document.querySelector('[data-register-open]');
-      const dialog = document.querySelector('#register-dialog');
-      if (!button || !dialog) return;
-
-      button.addEventListener('click', () => {
-        if (!dialog.open) dialog.showModal();
-      });
-
-      dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) dialog.close();
-      });
-    })();
-  </script>
 </body>
 </html>
