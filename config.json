@@ -1,0 +1,62 @@
+{
+  "apps": [
+    "apps/fsapp.app",
+    "apps/marketplace.app",
+    "apps/ashell.app",
+    "apps/v86-terminal.app"
+  ],
+  "libs": [
+    "/apps/libfileview.lib",
+    "/apps/libfilepicker.lib",
+    "/apps/libstore.lib",
+    "/apps/libpersist.lib",
+    "/apps/libhterm.lib"
+  ],
+  "bin": [
+    "/bin/chimerix.ajs",
+    "/bin/x86-run.ajs",
+    "/bin/vista.ajs",
+    "/bin/anuractrl.ajs"
+  ],
+  "defaultsettings": {
+    "use-sw-cache": false,
+    "applist": [
+      "anura.browser",
+      "anura.settings",
+      "anura.fsapp"
+    ],
+    "clampWindows": true,
+    "launcher-keybind": true,
+    "relay-url": "wss://relay.widgetry.org/",
+    "wisp-url": "wss://wisp.freewisp.org/"
+  },
+  "x86": {
+    "alpine": {
+      "bzimage": "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/boot/vmlinuz-virt",
+      "initrd": "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/boot/initramfs-virt",
+      "rootfs": [
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/aa",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ab",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ac",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ad",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ae",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/af",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ag",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ah",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ai",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/aj",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ak",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/al",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/am",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/an",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ao",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ap",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/aq",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/ar",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/as",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/at",
+        "https://raw.githubusercontent.com/maltsoup/anura-rootfs/main/chunks/au"
+      ]
+    }
+  }
+}

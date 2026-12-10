@@ -80,18 +80,19 @@ the kernel still boots normally on one CPU.
 
 ## AnuraOS
 
-The **AnuraOS** card opens <https://maltsoup.github.io/> in a new tab, a
-static build of [AnuraOS](https://github.com/MercuryWorkshop/anuraOS)
-(continuous build of 2026-11-04, commit
-`cc18239e5bf78e580265f09180cd079f9bc92f20`).
+The **AnuraOS** card opens <https://malt.pepr.org/anura/>, a static build of
+[AnuraOS](https://github.com/MercuryWorkshop/anuraOS) (continuous build of
+2026-11-04, commit `cc18239e5bf78e580265f09180cd079f9bc92f20`).
 
 AnuraOS loads its runtime and apps from absolute paths (`/lib`, `/libs`,
-`/apps`, `/bin`, ...), so it cannot live under a project page subpath such as
-`/anura/`. It is therefore served from the user Pages site
-[maltsoup.github.io](https://github.com/maltsoup/maltsoup.github.io), whose
-root is that same repository. The home card links across to it.
+`/apps`, `/bin`, `/bios`, `/sw`, ...), so the build's files live at the
+repository root and only its entry page is under `anura/`. The entry page
+starts with `<base href="/">`, which makes the app's relative URLs
+(`assets/oobe/...`, `apps/...`, `cache-load.json`) resolve against the root
+instead of `/anura/`. The homepage, unkernel and the Files page keep their
+original paths.
 
-`config.json` in that repository sets:
+`config.json` sets:
 
 - `defaultsettings.wisp-url` to `wss://wisp.freewisp.org/`;
 - the Alpine kernel and initrd to
@@ -104,17 +105,30 @@ root is that same repository. The home card links across to it.
 browser cannot download them from another origin). Its README records the
 full-image SHA-256.
 
-The static copy in `maltsoup.github.io` also patches the service worker's
-catch-all route so it only matches same-origin requests. Upstream returned
-`false` for cross-origin requests from the handler, which made the fetch
-fail; that blocked the cross-origin kernel, initrd and rootfs downloads.
-The worker is registered as `anura-sw.js?v=2` so the fix is picked up.
+The app registers a service worker at `/anura-sw.js` with scope `/`, so it
+controls the whole origin. Its catch-all route excludes the homepage,
+unkernel, Files and the site's own files, and serves `/anura/` as
+`/anura/index.html` from the app's virtual filesystem (for offline use).
+This keeps the rest of the site on the network and out of Anura's cache.
 
-Two networking fixes are patched into the same build: `WispBus` now maps
-incoming stream IDs back to the ID each virtual client sent (v86 keys its
-TCP connections by them, and its streams stalled once libcurl had consumed
-bus IDs), and `Networking.fetch` invokes the fallback `window.fetch` with
-the right receiver before libcurl loads.
+Patches applied to the upstream static build:
+
+- the service-worker catch-all route matches only same-origin requests
+  (upstream returned `false` for cross-origin requests, failing the x86
+  image downloads);
+- `WispBus` maps incoming stream IDs back to the ID each virtual client
+  sent (v86 keys its TCP connections by them; without this its TCP stalled
+  once libcurl had consumed bus IDs);
+- `Networking.fetch` invokes the fallback `window.fetch` with the right
+  receiver before libcurl loads;
+- the entry page lives at `anura/index.html` with `<base href="/">`; the
+  OOBE fetches `cache-load.json` absolutely and caches `anura/index.html`;
+- the manifest's `start_url` is `/anura/`;
+- `anura-sw.js` and `lib/Boot.js` carry a `?v=3` marker so browsers pick up
+  the new worker.
+
+The earlier root-layout copy at <https://maltsoup.github.io/> remains as a
+fallback but is no longer linked from the site.
 
 The browser needs WebAssembly and a service worker (both GitHub Pages
 compatible). GitHub Pages cannot send COOP/COEP, so the page is not
