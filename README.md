@@ -104,6 +104,12 @@ root is that same repository. The home card links across to it.
 browser cannot download them from another origin). Its README records the
 full-image SHA-256.
 
+The static copy in `maltsoup.github.io` also patches the service worker's
+catch-all route so it only matches same-origin requests. Upstream returned
+`false` for cross-origin requests from the handler, which made the fetch
+fail; that blocked the cross-origin kernel, initrd and rootfs downloads.
+The worker is registered as `anura-sw.js?v=2` so the fix is picked up.
+
 The browser needs WebAssembly and a service worker (both GitHub Pages
 compatible). GitHub Pages cannot send COOP/COEP, so the page is not
 cross-origin isolated; AnuraOS's Linux VM does not use SharedArrayBuffer and
