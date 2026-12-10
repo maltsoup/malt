@@ -128,6 +128,8 @@ Patches applied to the upstream static build:
   once libcurl had consumed bus IDs);
 - `Networking.fetch` invokes the fallback `window.fetch` with the right
   receiver before libcurl loads;
+- `Networking` reconnects the Wisp upstream with backoff when freewisp
+  drops the idle WebSocket, instead of losing networking until a reload;
 - the entry page lives at `anura/index.html` with `<base href="/">`; the
   OOBE fetches `cache-load.json` absolutely and caches `anura/index.html`;
 - the manifest's `start_url` is `/anura/`;
