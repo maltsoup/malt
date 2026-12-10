@@ -95,15 +95,22 @@ original paths.
 `config.json` sets:
 
 - `defaultsettings.wisp-url` to `wss://wisp.freewisp.org/`;
-- the Alpine kernel and initrd to
-  [maltsoup/anura-rootfs](https://github.com/maltsoup/anura-rootfs);
-- the Alpine rootfs to the 21 chunks in that repository
-  (`chunks/aa` ... `chunks/au`, 1 GiB in total).
+- the Alpine kernel, initrd and rootfs to
+  [maltsoup/anura-rootfs-cdn](https://github.com/maltsoup/anura-rootfs-cdn);
+- the Alpine rootfs to 64 chunks of 16 MiB (`chunks/00` ... `chunks/63`,
+  1 GiB in total), served from jsDelivr with raw GitHub as the fallback.
 
-`anura-rootfs` is a byte-identical mirror of the images served by
-<https://anura.pro/> (the files there do not send CORS headers, so the
-browser cannot download them from another origin). Its README records the
-full-image SHA-256.
+The 16 MiB chunks stay under jsDelivr's 20 MB per-file limit, and jsDelivr
+is usually reachable from school networks that block
+`raw.githubusercontent.com`. Both URL sets serve identical bytes;
+`anura-rootfs-cdn` is a byte-identical mirror of the images served by
+<https://anura.pro/> (which sends no CORS headers), and its `SHA256SUMS`
+records the whole-image checksum.
+
+The OOBE downloads chunks two at a time and retries each URL up to four
+times before switching to the fallback. A chunk that cannot be fetched from
+either host now stops with a clear notification instead of looping forever;
+the previous 21-chunk mirror in `anura-rootfs` remains available.
 
 The app registers a service worker at `/anura-sw.js` with scope `/`, so it
 controls the whole origin. Its catch-all route excludes the homepage,
@@ -124,7 +131,10 @@ Patches applied to the upstream static build:
 - the entry page lives at `anura/index.html` with `<base href="/">`; the
   OOBE fetches `cache-load.json` absolutely and caches `anura/index.html`;
 - the manifest's `start_url` is `/anura/`;
-- `anura-sw.js` and `lib/Boot.js` carry a `?v=3` marker so browsers pick up
+- the x86 installer retries failed downloads, falls back to raw GitHub,
+  limits itself to two chunks at a time and reports a failed install
+  instead of hanging;
+- `anura-sw.js` and `lib/Boot.js` carry a `?v=4` marker so browsers pick up
   the new worker.
 
 The earlier root-layout copy at <https://maltsoup.github.io/> remains as a

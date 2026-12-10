@@ -33,7 +33,7 @@ importScripts(
 	"/sw/routes/dav.js",
 	"/sw/routes/filepicker.js",
 	"/sw/routes/proxy.js",
-	"/sw/routes/main.js?v=3",
+	"/sw/routes/main.js?v=4",
 );
 
 (async () => {
