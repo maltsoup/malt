@@ -7,16 +7,21 @@ The personal site of Malt — a simple coming-soon landing page.
 - `index.html` — page content.
 - `styles.css` — layout and theme.
 - `script.js` — copies the site link and updates the year.
-- `CNAME` — custom domain (`malt.127broadband.net`).
+- `CNAME` — custom domain (`malt.pepr.org`).
 
 ## Hosting
 
-Designed for GitHub Pages with the custom domain set to
-`malt.127broadband.net`. The DNS record should be:
+Hosted on GitHub Pages with the custom domain set to `malt.pepr.org`.
+The current DNS record is:
 
-| Type  | Host | Target              |
-| ----- | ---- | ------------------- |
-| CNAME | malt | `maltsoup.github.io` |
+| Type | Host | Target            |
+| ---- | ---- | ----------------- |
+| A    | malt | `185.199.108.153` |
+
+GitHub recommends a CNAME to `maltsoup.github.io` for subdomains, but
+the single A record above works and HTTPS is enabled. The other GitHub
+Pages IPs are `185.199.109.153`, `185.199.110.153`, and
+`185.199.111.153`.
 
 The contact line is intentionally a placeholder; replace
 `Contact <span>coming soon</span>` in `index.html` when there is a real
