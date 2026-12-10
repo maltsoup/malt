@@ -94,6 +94,9 @@
       if (refreshed) return api(action, payload, false);
     }
     if (res.status === 401) {
+      // Drop a session the server no longer accepts so the rest of the site
+      // agrees that this browser is logged out.
+      await client.auth.signOut({ scope: 'local' }).catch(() => {});
       showLocked();
       const error = new Error(data.error || 'Log in to use your files.');
       error.signedOut = true;
