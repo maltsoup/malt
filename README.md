@@ -94,23 +94,31 @@ original paths.
 
 `config.json` sets:
 
-- `defaultsettings.wisp-url` to `wss://wisp.freewisp.org/`;
+- `defaultsettings.wisp-url` to `wss://wisp.mercurywork.shop/`, with
+  `wss://wisp.freewisp.org/` as `wisp-fallback-url` (freewisp is the one
+  that works on the school network; Mercury Workshop is more reliable and
+  does not drop idle sockets every ~20 s);
 - the Alpine kernel, initrd and rootfs to
   [maltsoup/anura-rootfs-cdn](https://github.com/maltsoup/anura-rootfs-cdn);
 - the Alpine rootfs to 64 chunks of 16 MiB (`chunks/00` ... `chunks/63`,
-  1 GiB in total), served from jsDelivr with raw GitHub as the fallback.
+  1 GiB in total), served from jsDelivr's main, Fastly and Gcore hostnames,
+  with raw GitHub as the last fallback.
 
 The 16 MiB chunks stay under jsDelivr's 20 MB per-file limit, and jsDelivr
-is usually reachable from school networks that block
-`raw.githubusercontent.com`. Both URL sets serve identical bytes;
-`anura-rootfs-cdn` is a byte-identical mirror of the images served by
-<https://anura.pro/> (which sends no CORS headers), and its `SHA256SUMS`
-records the whole-image checksum.
+usually reaches school networks that block `raw.githubusercontent.com`.
+All four URL sets serve identical bytes; `anura-rootfs-cdn` is a
+byte-identical mirror of the images served by <https://anura.pro/> (which
+sends no CORS headers), and its `SHA256SUMS` records the whole-image
+checksum.
 
-The OOBE downloads chunks two at a time and retries each URL up to four
-times before switching to the fallback. A chunk that cannot be fetched from
-either host now stops with a clear notification instead of looping forever;
-the previous 21-chunk mirror in `anura-rootfs` remains available.
+The OOBE downloads chunks two at a time and retries each host up to three
+times (with a 60 s per-request timeout) before switching to the next host.
+Each chunk is validated by size and written straight into the x86 image's
+IndexedDB parts, instead of collecting a second 1 GiB blob in memory. A
+failed install keeps the completed chunks, so reloading the page resumes
+instead of starting over. A chunk that cannot be fetched from any host stops
+with a clear notification; the previous 21-chunk mirror in `anura-rootfs`
+remains available.
 
 The app registers a service worker at `/anura-sw.js` with scope `/`, so it
 controls the whole origin. Its catch-all route excludes the homepage,
@@ -128,16 +136,27 @@ Patches applied to the upstream static build:
   once libcurl had consumed bus IDs);
 - `Networking.fetch` invokes the fallback `window.fetch` with the right
   receiver before libcurl loads;
-- `Networking` reconnects the Wisp upstream with backoff when freewisp
-  drops the idle WebSocket, instead of losing networking until a reload;
+- `Networking` races the configured Wisp and its fallback, reconnects with
+  backoff when the active socket drops, and keeps `wsproxyURL` in sync with
+  the socket actually in use;
 - the entry page lives at `anura/index.html` with `<base href="/">`; the
   OOBE fetches `cache-load.json` absolutely and caches `anura/index.html`;
 - the manifest's `start_url` is `/anura/`;
-- the x86 installer retries failed downloads, falls back to raw GitHub,
-  limits itself to two chunks at a time and reports a failed install
-  instead of hanging;
-- `anura-sw.js` and `lib/Boot.js` carry a `?v=4` marker so browsers pick up
-  the new worker.
+- the x86 installer retries failed downloads across four CDN hostnames,
+  writes each chunk straight to IndexedDB, resumes after a reload, limits
+  itself to two chunks at a time and reports a failed install instead of
+  hanging;
+- the `/display` and `/blob` service-worker routes match only those exact
+  paths, and the WebDAV route matches only `/dav` (the old regexes also
+  matched the service worker's own route scripts);
+- a new `anura-sw.js` build invalidates `/anura_files` once, so an update
+  cannot keep serving the previous build's cached scripts; the changed
+  route scripts are imported with a `?v=5` marker and `Boot` forces a
+  service-worker update check;
+- `cache-load.json` uses root-relative paths without `./` prefixes;
+- `anura-sw.js` and `lib/Boot.js` carry a `?v=5` marker so browsers pick up
+  the new worker, and `MILESTONE` changes on deploy so existing installs
+  invalidate `/anura_files` and re-preload the new build.
 
 The earlier root-layout copy at <https://maltsoup.github.io/> remains as a
 fallback but is no longer linked from the site.
