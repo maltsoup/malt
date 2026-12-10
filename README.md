@@ -80,9 +80,10 @@ the kernel still boots normally on one CPU.
 
 ## AnuraOS
 
-The **AnuraOS** card opens <https://maltsoup.github.io/>, a static build of
-[AnuraOS](https://github.com/MercuryWorkshop/anuraOS) (continuous build of
-2026-11-04, commit `cc18239e5bf78e580265f09180cd079f9bc92f20`).
+The **AnuraOS** card opens <https://maltsoup.github.io/> in a new tab, a
+static build of [AnuraOS](https://github.com/MercuryWorkshop/anuraOS)
+(continuous build of 2026-11-04, commit
+`cc18239e5bf78e580265f09180cd079f9bc92f20`).
 
 AnuraOS loads its runtime and apps from absolute paths (`/lib`, `/libs`,
 `/apps`, `/bin`, ...), so it cannot live under a project page subpath such as
