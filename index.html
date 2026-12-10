@@ -22,7 +22,10 @@
 <body>
   <p class="coming-soon">coming soon</p>
 
-  <button class="login-button" type="button" data-auth-open>Log in</button>
+  <div class="controls">
+    <button class="login-button" type="button" data-auth-open>Log in</button>
+    <button class="register-button" type="button" data-register-open aria-haspopup="dialog" aria-controls="register-dialog">Register</button>
+  </div>
 
   <dialog class="login-dialog" id="auth-dialog" aria-label="Log in">
     <form class="login-panel" data-auth-form novalidate>
@@ -32,5 +35,27 @@
       <button class="login-submit" type="submit" data-auth-submit>Log in</button>
     </form>
   </dialog>
+
+  <dialog class="login-dialog" id="register-dialog" aria-label="Register">
+    <div class="register-panel">
+      <p>Add <code>malths</code> on Discord for an account.</p>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      const button = document.querySelector('[data-register-open]');
+      const dialog = document.querySelector('#register-dialog');
+      if (!button || !dialog) return;
+
+      button.addEventListener('click', () => {
+        if (!dialog.open) dialog.showModal();
+      });
+
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    })();
+  </script>
 </body>
 </html>

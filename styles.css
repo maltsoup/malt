@@ -29,22 +29,50 @@ body {
   letter-spacing: 0.01em;
 }
 
-.login-button {
+.controls {
   position: fixed;
   top: 20px;
   right: 20px;
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+
+.login-button,
+.register-button {
+  min-width: 96px;
   padding: 9px 16px;
-  border: 1px solid #ffffff;
   border-radius: 8px;
-  background: #ffffff;
-  color: #121418;
   font: 600 13px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   cursor: pointer;
+}
+
+.login-button {
+  border: 1px solid #ffffff;
+  background: #ffffff;
+  color: #121418;
 }
 
 .login-button:hover { background: #e8e9eb; }
 
 .login-button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.register-button {
+  border: 1px solid #ffffff30;
+  background: transparent;
+  color: var(--text);
+}
+
+.register-button:hover {
+  border-color: #ffffff4d;
+  background: #ffffff0a;
+  color: var(--text-strong);
+}
+
+.register-button:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 3px;
 }
@@ -70,6 +98,25 @@ body {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #1d2025;
+}
+
+.register-panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #1d2025;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.register-panel p { margin: 0; }
+
+.register-panel code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ffffff12;
+  color: var(--text-strong);
+  font: 500 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .login-input {
@@ -118,7 +165,7 @@ body {
 }
 
 @media (max-width: 480px) {
-  .login-button {
+  .controls {
     top: 14px;
     right: 14px;
   }

@@ -35,6 +35,9 @@ password is never stored in the page source. While signed in, the button
 reads **Log out** and clears the session when clicked. Sessions are
 remembered in this origin's `localStorage`.
 
+The **Register** button below it explains that accounts are requested by
+adding `malths` on Discord.
+
 ## Local preview
 
 ```sh
