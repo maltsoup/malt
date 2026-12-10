@@ -7,7 +7,8 @@ The personal site of Malt — a simple coming-soon landing page.
 - `index.html` — page content.
 - `styles.css` — layout and theme.
 - `script.js` — copies the site link and updates the year.
-- `auth.js` — simple username/password check.
+- `auth.js` — username/password login via Supabase.
+- `vendor/supabase.js` — vendored Supabase JS 2.120.0.
 - `CNAME` — custom domain (`malt.pepr.org`).
 
 ## Hosting
@@ -30,11 +31,12 @@ contact link.
 
 ## Login
 
-The header **Log in** button uses a simple username and password check in
-`auth.js` (username `malt`, password `1221`). It is a light gate only:
-since the check runs entirely in the browser, anyone can read the
-credentials in the page source. A successful login is remembered in this
-origin's `localStorage` until **Log out** is clicked.
+The header **Log in** button shows two fields — username and password — and
+authenticates against the `personal-archive` Supabase project
+(`abpvncfdcdojvmnqbvpx`). Usernames are mapped to the email address
+Supabase Auth expects in `auth.js` (`malt` → `malt@hot-shot.com`), so the
+password is never stored in the page source. Auth sessions are remembered
+in this origin's `localStorage` until **Log out** is clicked.
 
 ## Local preview
 

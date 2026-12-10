@@ -16,8 +16,9 @@
   <meta name="twitter:description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090b'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/supabase.js?v=2.120.0"></script>
   <script defer src="script.js?v=copy-fallback"></script>
-  <script defer src="auth.js?v=simple"></script>
+  <script defer src="auth.js?v=username"></script>
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -52,22 +53,13 @@
     </footer>
   </main>
 
-  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+  <dialog class="auth-dialog" id="auth-dialog" aria-label="Log in">
     <div class="auth-panel">
       <button class="auth-close" type="button" data-auth-close aria-label="Close login"><span aria-hidden="true">&times;</span></button>
-      <p class="auth-kicker">Malt</p>
-      <h2 class="auth-title" id="auth-title">Log in</h2>
-      <p class="auth-lede" data-auth-lede>Enter your username and password.</p>
 
       <form class="auth-form" data-auth-form novalidate>
-        <label class="auth-field">
-          <span>Username</span>
-          <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
-        </label>
-        <label class="auth-field">
-          <span>Password</span>
-          <input type="password" name="password" autocomplete="current-password" required data-auth-password>
-        </label>
+        <input class="auth-input" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
+        <input class="auth-input" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required data-auth-password>
         <p class="auth-error" role="alert" data-auth-error hidden></p>
         <button class="button auth-submit" type="submit" data-auth-submit>Log in</button>
       </form>
@@ -76,8 +68,6 @@
         <p class="auth-account-name" data-auth-account-name></p>
         <button class="auth-logout" type="button" data-auth-logout>Log out</button>
       </div>
-
-      <p class="auth-note">Only the owner can sign in.</p>
     </div>
   </dialog>
 </body>
