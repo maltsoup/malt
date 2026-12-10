@@ -4,71 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Malt — Coming Soon</title>
-  <meta name="description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
-  <meta name="theme-color" content="#08090b">
+  <meta name="description" content="The personal site of Malt. Coming soon.">
+  <meta name="theme-color" content="#17191e">
   <link rel="canonical" href="https://malt.pepr.org/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Malt — Coming Soon">
-  <meta property="og:description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
+  <meta property="og:description" content="The personal site of Malt. Coming soon.">
   <meta property="og:url" content="https://malt.pepr.org/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Malt — Coming Soon">
-  <meta name="twitter:description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090b'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <meta name="twitter:description" content="The personal site of Malt. Coming soon.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
-  <script defer src="script.js?v=copy-fallback"></script>
-  <script defer src="auth.js?v=username"></script>
+  <script defer src="auth.js?v=minimal"></script>
 </head>
 <body>
-  <div class="ambient" aria-hidden="true"></div>
-  <main class="shell">
-    <header class="site-header">
-      <a class="brand" href="/" aria-label="Malt home">MALT<span class="brand-dot">.</span></a>
-      <button class="login-button" type="button" data-auth-open aria-haspopup="dialog" aria-controls="auth-dialog">
-        <span class="login-status" aria-hidden="true"></span>
-        <span data-auth-label>Log in</span>
-      </button>
-    </header>
+  <p class="coming-soon">coming soon</p>
 
-    <section class="hero" aria-labelledby="hero-title">
-      <p class="eyebrow">Personal site · 2026</p>
-      <h1 id="hero-title">Coming<br><span class="gradient">soon.</span></h1>
-      <p class="lede">A new home for my projects, experiments, and the things I’m building next. Bookmark this page and check back.</p>
+  <button class="login-button" type="button" data-auth-open>Log in</button>
 
-      <div class="actions">
-        <button class="button" type="button" data-copy>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2.9-2.9a5 5 0 0 0-7.1-7.1L11.4 4.5"/><path d="M14 11a5 5 0 0 0-7.1 0L4 13.9a5 5 0 0 0 7.1 7.1l1.5-1.5"/></svg>
-          <span data-copy-label>Copy link</span>
-        </button>
-        <p class="bookmark-hint">or press <kbd data-mod-key>Ctrl</kbd> + <kbd>D</kbd> to bookmark</p>
-      </div>
-      <p class="copy-status" role="status" aria-live="polite" data-copy-status></p>
-    </section>
-
-    <footer class="site-footer">
-      <p>© <span data-year>2026</span> Malt</p>
-      <p class="footer-contact">Contact <span>coming soon</span></p>
-      <p class="footer-domain">malt.pepr.org</p>
-    </footer>
-  </main>
-
-  <dialog class="auth-dialog" id="auth-dialog" aria-label="Log in">
-    <div class="auth-panel">
-      <button class="auth-close" type="button" data-auth-close aria-label="Close login"><span aria-hidden="true">&times;</span></button>
-
-      <form class="auth-form" data-auth-form novalidate>
-        <input class="auth-input" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
-        <input class="auth-input" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required data-auth-password>
-        <p class="auth-error" role="alert" data-auth-error hidden></p>
-        <button class="button auth-submit" type="submit" data-auth-submit>Log in</button>
-      </form>
-
-      <div class="auth-account" data-auth-account hidden>
-        <p class="auth-account-name" data-auth-account-name></p>
-        <button class="auth-logout" type="button" data-auth-logout>Log out</button>
-      </div>
-    </div>
+  <dialog class="login-dialog" id="auth-dialog" aria-label="Log in">
+    <form class="login-panel" data-auth-form novalidate>
+      <input class="login-input" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
+      <input class="login-input" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required data-auth-password>
+      <p class="login-error" role="alert" data-auth-error hidden></p>
+      <button class="login-submit" type="submit" data-auth-submit>Log in</button>
+    </form>
   </dialog>
 </body>
 </html>

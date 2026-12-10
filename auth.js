@@ -8,23 +8,17 @@
   };
 
   const openButton = document.querySelector('[data-auth-open]');
-  const label = document.querySelector('[data-auth-label]');
   const dialog = document.querySelector('#auth-dialog');
-  const closeButton = document.querySelector('[data-auth-close]');
   const form = document.querySelector('[data-auth-form]');
   const usernameInput = document.querySelector('[data-auth-username]');
   const passwordInput = document.querySelector('[data-auth-password]');
   const errorEl = document.querySelector('[data-auth-error]');
   const submitButton = document.querySelector('[data-auth-submit]');
-  const accountView = document.querySelector('[data-auth-account]');
-  const accountName = document.querySelector('[data-auth-account-name]');
-  const logoutButton = document.querySelector('[data-auth-logout]');
 
-  if (!openButton || !label || !dialog || !form) return;
+  if (!openButton || !dialog || !form) return;
 
   if (!window.supabase?.createClient) {
     openButton.disabled = true;
-    openButton.title = 'Login is unavailable right now.';
     return;
   }
 
@@ -38,13 +32,6 @@
 
   let session = null;
 
-  function usernameFor(email) {
-    const match = Object.entries(USERNAME_EMAILS).find(
-      ([, value]) => value.toLowerCase() === String(email).toLowerCase()
-    );
-    return match ? match[0] : email;
-  }
-
   function setError(message) {
     errorEl.textContent = message || '';
     errorEl.hidden = !message;
@@ -52,18 +39,7 @@
 
   function setSignedIn(next) {
     session = next;
-    const signedIn = !!next;
-    const name = signedIn ? usernameFor(next.user?.email || '') : '';
-
-    openButton.dataset.signedIn = signedIn ? 'true' : 'false';
-    openButton.setAttribute('aria-label', signedIn ? `Account, signed in as ${name}` : 'Log in');
-    label.textContent = signedIn ? 'Account' : 'Log in';
-
-    form.hidden = signedIn;
-    accountView.hidden = !signedIn;
-    accountName.textContent = name;
-
-    if (!signedIn) setError('');
+    openButton.textContent = next ? 'Log out' : 'Log in';
   }
 
   async function refreshSession() {
@@ -81,20 +57,28 @@
 
   function openDialog() {
     setError('');
-    if (!session) form.reset();
+    form.reset();
     if (!dialog.open) dialog.showModal();
-    requestAnimationFrame(() => {
-      if (session) logoutButton.focus();
-      else usernameInput.focus();
-    });
+    requestAnimationFrame(() => usernameInput.focus());
   }
 
   function closeDialog() {
     if (dialog.open) dialog.close();
   }
 
-  openButton.addEventListener('click', openDialog);
-  closeButton.addEventListener('click', closeDialog);
+  openButton.addEventListener('click', async () => {
+    if (!session) {
+      openDialog();
+      return;
+    }
+
+    openButton.disabled = true;
+    try {
+      await client.auth.signOut();
+    } finally {
+      openButton.disabled = false;
+    }
+  });
 
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) closeDialog();
@@ -133,14 +117,6 @@
     }
 
     form.reset();
-    closeDialog();
-    openButton.focus();
-  });
-
-  logoutButton.addEventListener('click', async () => {
-    logoutButton.disabled = true;
-    await client.auth.signOut();
-    logoutButton.disabled = false;
     closeDialog();
     openButton.focus();
   });
