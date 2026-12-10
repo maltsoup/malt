@@ -1,7 +1,8 @@
 # Malt
 
 A minimal coming-soon page: a flat dark background, centered “coming soon”
-text, a link to unkernel, and a white login button in the top-right corner.
+text, links to unkernel and AnuraOS, and a white login button in the top-right
+corner.
 
 ## Files
 
@@ -76,6 +77,36 @@ Then copy `web/.output/public/` to `unkernel/`, drop the `.br`, `.gz`, and
 Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so the page
 is not cross-origin isolated and runs unkernel without SharedArrayBuffer;
 the kernel still boots normally on one CPU.
+
+## AnuraOS
+
+The **AnuraOS** card opens <https://maltsoup.github.io/>, a static build of
+[AnuraOS](https://github.com/MercuryWorkshop/anuraOS) (continuous build of
+2026-11-04, commit `cc18239e5bf78e580265f09180cd079f9bc92f20`).
+
+AnuraOS loads its runtime and apps from absolute paths (`/lib`, `/libs`,
+`/apps`, `/bin`, ...), so it cannot live under a project page subpath such as
+`/anura/`. It is therefore served from the user Pages site
+[maltsoup.github.io](https://github.com/maltsoup/maltsoup.github.io), whose
+root is that same repository. The home card links across to it.
+
+`config.json` in that repository sets:
+
+- `defaultsettings.wisp-url` to `wss://wisp.freewisp.org/`;
+- the Alpine kernel and initrd to
+  [maltsoup/anura-rootfs](https://github.com/maltsoup/anura-rootfs);
+- the Alpine rootfs to the 21 chunks in that repository
+  (`chunks/aa` ... `chunks/au`, 1 GiB in total).
+
+`anura-rootfs` is a byte-identical mirror of the images served by
+<https://anura.pro/> (the files there do not send CORS headers, so the
+browser cannot download them from another origin). Its README records the
+full-image SHA-256.
+
+The browser needs WebAssembly and a service worker (both GitHub Pages
+compatible). GitHub Pages cannot send COOP/COEP, so the page is not
+cross-origin isolated; AnuraOS's Linux VM does not use SharedArrayBuffer and
+boots normally.
 
 ## Files
 
