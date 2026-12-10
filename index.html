@@ -16,14 +16,19 @@
   <meta name="twitter:description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090b'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/supabase.js?v=2.120.0"></script>
   <script defer src="script.js?v=copy-fallback"></script>
+  <script defer src="auth.js?v=login"></script>
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
   <main class="shell">
     <header class="site-header">
       <a class="brand" href="/" aria-label="Malt home">MALT<span class="brand-dot">.</span></a>
-      <span class="badge"><span class="badge-dot" aria-hidden="true"></span>In progress</span>
+      <button class="login-button" type="button" data-auth-open aria-haspopup="dialog" aria-controls="auth-dialog">
+        <span class="login-status" aria-hidden="true"></span>
+        <span data-auth-label>Log in</span>
+      </button>
     </header>
 
     <section class="hero" aria-labelledby="hero-title">
@@ -47,5 +52,34 @@
       <p class="footer-domain">malt.pepr.org</p>
     </footer>
   </main>
+
+  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+    <div class="auth-panel">
+      <button class="auth-close" type="button" data-auth-close aria-label="Close login"><span aria-hidden="true">&times;</span></button>
+      <p class="auth-kicker">Personal archive</p>
+      <h2 class="auth-title" id="auth-title">Owner log in</h2>
+      <p class="auth-lede" data-auth-lede>Sign in with the account for your personal archive.</p>
+
+      <form class="auth-form" data-auth-form novalidate>
+        <label class="auth-field">
+          <span>Email</span>
+          <input type="email" name="email" autocomplete="username" inputmode="email" required data-auth-email>
+        </label>
+        <label class="auth-field">
+          <span>Password</span>
+          <input type="password" name="password" autocomplete="current-password" required data-auth-password>
+        </label>
+        <p class="auth-error" role="alert" data-auth-error hidden></p>
+        <button class="button auth-submit" type="submit" data-auth-submit>Log in</button>
+      </form>
+
+      <div class="auth-account" data-auth-account hidden>
+        <p class="auth-account-email" data-auth-account-email></p>
+        <button class="auth-logout" type="button" data-auth-logout>Log out</button>
+      </div>
+
+      <p class="auth-note">Only the owner can sign in.</p>
+    </div>
+  </dialog>
 </body>
 </html>
