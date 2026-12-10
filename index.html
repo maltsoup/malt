@@ -16,9 +16,8 @@
   <meta name="twitter:description" content="The personal site of Malt. Projects, experiments, and more — coming soon.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308090b'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
-  <script defer src="vendor/supabase.js?v=2.120.0"></script>
   <script defer src="script.js?v=copy-fallback"></script>
-  <script defer src="auth.js?v=login"></script>
+  <script defer src="auth.js?v=simple"></script>
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -56,14 +55,14 @@
   <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
     <div class="auth-panel">
       <button class="auth-close" type="button" data-auth-close aria-label="Close login"><span aria-hidden="true">&times;</span></button>
-      <p class="auth-kicker">Personal archive</p>
-      <h2 class="auth-title" id="auth-title">Owner log in</h2>
-      <p class="auth-lede" data-auth-lede>Sign in with the account for your personal archive.</p>
+      <p class="auth-kicker">Malt</p>
+      <h2 class="auth-title" id="auth-title">Log in</h2>
+      <p class="auth-lede" data-auth-lede>Enter your username and password.</p>
 
       <form class="auth-form" data-auth-form novalidate>
         <label class="auth-field">
-          <span>Email</span>
-          <input type="email" name="email" autocomplete="username" inputmode="email" required data-auth-email>
+          <span>Username</span>
+          <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
         </label>
         <label class="auth-field">
           <span>Password</span>
@@ -74,7 +73,7 @@
       </form>
 
       <div class="auth-account" data-auth-account hidden>
-        <p class="auth-account-email" data-auth-account-email></p>
+        <p class="auth-account-name" data-auth-account-name></p>
         <button class="auth-logout" type="button" data-auth-logout>Log out</button>
       </div>
 
