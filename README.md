@@ -1,7 +1,7 @@
 # Malt
 
 A minimal coming-soon page: a flat dark background, centered “coming soon”
-text, and a white login button in the top-right corner.
+text, a link to unkernel, and a white login button in the top-right corner.
 
 ## Files
 
@@ -9,6 +9,8 @@ text, and a white login button in the top-right corner.
 - `styles.css` — flat dark theme.
 - `auth.js` — username/password login via Supabase.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
+- `unkernel/` — the static unkernel build served at `/unkernel/`.
+- `.nojekyll` — tells GitHub Pages to serve the files as-is.
 - `CNAME` — custom domain (`malt.pepr.org`).
 
 ## Hosting
@@ -39,10 +41,46 @@ The login panel also has a **Register** button below **Log in**; clicking it
 shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
 
+## unkernel
+
+`/unkernel/` is a build of the [unkernel](https://github.com/pithings/unkernel)
+web app from the fork at
+[maltsoup/unkernel](https://github.com/maltsoup/unkernel), version
+`v0.3.0-261208-e33fa0c`. It is plain static files: no server code, no
+iframes, and no third-party origin at runtime.
+
+The fork changes only the mount point: Vite's `base` is `/unkernel/`
+(`KW_BASE=/unkernel/`), so assets, the manifest, the service worker, the
+guest preview routes, and the distro URLs all stay under that path. The
+kernel and distro images are self-hosted from GitHub Pages; the Wisp
+network proxy is `wss://wisp.mercurywork.shop/` (`KW_WISP`), since
+`wisp.unkernel.dev` only accepts unkernel.dev origins.
+
+Rebuild from the fork with Node 24 and pnpm:
+
+```sh
+KW_BASE=/unkernel/ \
+KW_KERNEL=/path/to/unkernel.wasm \
+KW_DISTROS=/path/to/distros \
+KW_GL=/path/to/gl \
+KW_VK=/path/to/vk \
+KW_WISP=wss://wisp.mercurywork.shop/ \
+pnpm -C web build
+```
+
+Then copy `web/.output/public/` to `unkernel/`, drop the `.br`, `.gz`, and
+`.zst` siblings (GitHub Pages compresses on its own), and add the build's
+`index.html` shell. The browser needs WebAssembly JSPI (Chrome/Edge 137+,
+Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so the page
+is not cross-origin isolated and runs unkernel without SharedArrayBuffer;
+the kernel still boots normally on one CPU.
+
 ## Local preview
 
 ```sh
 python3 -m http.server 8080
 ```
 
-Then open <http://localhost:8080/>.
+Then open <http://localhost:8080/>. (Python's server does not support Range
+requests, which unkernel needs for the distro images; use a range-capable
+static server such as `npx serve` for `/unkernel/`.)

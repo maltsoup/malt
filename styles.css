@@ -23,10 +23,51 @@ body {
   font: 400 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
+.home {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+}
+
 .coming-soon {
   margin: 0;
   font-size: 14px;
   letter-spacing: 0.01em;
+}
+
+.app-card {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 220px;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #1d2025;
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+}
+
+.app-card:hover {
+  border-color: #ffffff4d;
+  background: #22262c;
+}
+
+.app-card:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.app-card-title {
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.app-card-sub {
+  font-size: 12px;
 }
 
 .login-button {
