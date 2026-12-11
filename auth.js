@@ -1,4 +1,20 @@
 (() => {
+  // A homepage cached from before the auth gate has no data-auth-out marker.
+  // Reload it once through a fresh URL so the old centered layout cannot keep
+  // being served from the browser or school proxy cache.
+  try {
+    const url = new URL(location.href);
+    if (
+      (url.pathname === '/' || url.pathname === '/index.html') &&
+      !document.querySelector('[data-auth-out]') &&
+      !url.searchParams.has('fresh')
+    ) {
+      url.searchParams.set('fresh', '1');
+      location.replace(url.pathname + url.search + url.hash);
+      return;
+    }
+  } catch {}
+
   // Usernames map to the email Supabase Auth uses behind the scenes.
   const USERNAME_EMAILS = {
     malt: 'malt@hot-shot.com'
@@ -87,7 +103,7 @@
     setPasswordVisible(false);
     setRegisterOpen(false);
     if (!dialog.open) dialog.showModal();
-    requestAnimationFrame(() => usernameInput.focus());
+    requestAnimationFrame(() => usernameInput.focus({ preventScroll: true }));
   }
 
   function closeDialog() {

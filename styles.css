@@ -16,6 +16,11 @@
 html:not([data-auth-state="in"]) [data-auth-only] { display: none !important; }
 html[data-auth-state="in"] [data-auth-out] { display: none !important; }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body { height: 100%; }
 
@@ -33,7 +38,7 @@ body {
   align-content: center;
   justify-items: center;
   gap: 20px;
-  min-height: 320px;
+  height: 320px;
 }
 
 .coming-soon {
