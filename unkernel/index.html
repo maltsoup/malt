@@ -27,6 +27,29 @@
 <meta name="twitter:card" content="summary_large_image">
 <!-- For agents: this site's llms.txt (public/llms.txt), which points to the docs. -->
 <link rel="alternate" type="text/markdown" href="/unkernel/llms.txt" title="llms.txt">
+<style>html[data-auth-gate] body { visibility: hidden; }</style>
+<script>
+  (() => {
+    document.documentElement.setAttribute('data-auth-gate', 'pending');
+    const next = location.pathname + location.search + location.hash;
+    let hasSession = false;
+    try {
+      hasSession = Object.keys(localStorage).some((key) => /^sb-.*-auth-token$/.test(key));
+    } catch {}
+    if (!hasSession) {
+      location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+      return;
+    }
+    setTimeout(() => {
+      if (document.documentElement.hasAttribute('data-auth-gate')) {
+        location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+      }
+    }, 12000);
+  })();
+</script>
+<script defer src="/vendor/supabase.js?v=2.120.0"></script>
+<script defer src="/auth-client.js?v=1"></script>
+<script defer src="/gate.js?v=1"></script>
 <style>#app[data-static]{background:var(--color-bg,#000);place-items:center;display:grid;position:fixed;inset:0}:root[data-theme=light] #app[data-static]{background:var(--color-bg,#fff)}.kw-splash{color:color-mix(in srgb, var(--color-fg,#ededed) 55%, transparent);font:13px/1.4 var(--font-sans,system-ui, sans-serif);justify-items:center;gap:12px;display:grid}:root[data-theme=light] .kw-splash{color:color-mix(in srgb, var(--color-fg,#171717) 55%, transparent)}:root[data-wp-hint] .kw-splash{color:#fffc}:root[data-wp-hint][data-wallpaper=light] .kw-splash{color:#0009}.kw-splash-ring{animation:.9s linear infinite kw-splash-turn}.kw-splash-track{stroke:currentColor;opacity:.25}.kw-splash-arc{stroke:currentColor;stroke-dasharray:28 100}@keyframes kw-splash-turn{to{transform:rotate(360deg)}}.kw-splash-msg{clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.kw-splash[data-error] .kw-splash-ring{animation:none}.kw-splash[data-error] .kw-splash-arc{stroke-dasharray:none}:root[data-wp-hint]:not([data-wallpaper-kind]) #app{background:var(--wp-hint)}:root[data-wp-hint]:not([data-wallpaper-kind]) #desktop{background:0 0}#app[data-blank] #win-terminal-1>.wm-body:after{z-index:1;pointer-events:none;font:13px/1.4 var(--font-mono,ui-monospace, monospace);color:var(--color-faint,#7d7d7d);opacity:.7;position:absolute;top:6px;left:10px}@media (width<=599.98px){#app[data-blank] #win-terminal-1>.wm-body:after{font-size:12px;top:4px;left:8px}}#app[data-blank=start] #win-terminal-1>.wm-body:after{content:"Starting…"}#app[data-blank=resume] #win-terminal-1>.wm-body:after{content:"Resuming…"}.tb-boot{flex:0 auto;align-items:center;min-width:0;height:100%;transition:opacity .18s ease-out;display:flex}.tb-boot[data-hide]{opacity:0;pointer-events:none}.tb-boot-btn{flex:0 auto;justify-content:flex-start;gap:7px;min-width:0;padding:0 8px}.tb-boot-ring{flex:none}.tb-boot-track{stroke:color-mix(in srgb, var(--color-ink,#fff) 26%, transparent)}.tb-boot-arc{stroke:currentColor;stroke-dasharray:100;stroke-dashoffset:calc((1 - var(--p,0)) * 100px);transition:stroke-dashoffset .25s ease-out;animation:1.4s ease-in-out 1s infinite alternate tb-boot-breathe}@keyframes tb-boot-breathe{to{opacity:.45}}.tb-boot-msg,.tb-boot-title{white-space:nowrap;text-overflow:ellipsis;min-width:0;overflow:hidden}.tb-boot-msg{color:color-mix(in srgb, var(--color-fg,#ededed) 72%, transparent)}.tb-boot-detail{color:color-mix(in srgb, var(--color-fg,#ededed) 45%, transparent);font-variant-numeric:tabular-nums}.tb-boot-title{font-weight:600}#tb-boot[data-error]{color:var(--color-err,#ff6166)}#tb-boot[data-error] .tb-boot-arc{stroke-dashoffset:0;animation:none}@media (width<=639.98px){.tb-boot-detail{display:none}}#boot-error{z-index:var(--z-boot-error,30);font:13px/1.4 var(--font-sans,system-ui, sans-serif);color:var(--color-fg,#ededed);place-items:center;padding:16px;display:grid;position:fixed;inset:0}#boot-error>section{background:var(--alert-bg,#111);border:1px solid var(--alert-border,#333);text-align:center;border-radius:16px;padding:20px}#boot-error[hidden]{display:none}#boot-error .alert-detail{white-space:pre-wrap;max-height:10rem}@media (prefers-reduced-motion:reduce){.tb-boot,.tb-boot-arc{transition:none;animation:none}.kw-splash-ring{animation:none}}</style>
 <script>
 // Runs before the page module, so a module that fails to load or throw

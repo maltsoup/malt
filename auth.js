@@ -1,7 +1,4 @@
 (() => {
-  const SUPABASE_URL = 'https://abpvncfdcdojvmnqbvpx.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_GDucIorPZ-AKzM3XEvp8AA_18W-vitq';
-
   // Usernames map to the email Supabase Auth uses behind the scenes.
   const USERNAME_EMAILS = {
     malt: 'malt@hot-shot.com'
@@ -20,20 +17,19 @@
 
   if (!openButton || !dialog || !form) return;
 
-  if (!window.supabase?.createClient) {
+  const auth = window.maltAuth;
+  if (!auth?.client) {
     openButton.disabled = true;
+    document.documentElement.dataset.authState = 'out';
     return;
   }
 
-  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: false
-    }
-  });
-
+  const client = auth.client;
+  const params = new URLSearchParams(location.search);
+  const next = auth.safeNext(params.get('next'));
+  const loginRequested = params.get('login') === '1';
   let session = null;
+  let redirecting = false;
 
   function setError(message) {
     errorEl.textContent = message || '';
@@ -54,11 +50,19 @@
     registerButton.setAttribute('aria-expanded', String(open));
   }
 
-  function setSignedIn(next) {
-    session = next;
-    openButton.textContent = next ? 'Log out' : 'Log in';
+  function setSignedIn(nextSession) {
+    session = nextSession;
+    document.documentElement.dataset.authState = nextSession ? 'in' : 'out';
+    openButton.textContent = nextSession ? 'Log out' : 'Log in';
     for (const element of document.querySelectorAll('[data-auth-only]')) {
-      element.hidden = !next;
+      element.hidden = !nextSession;
+    }
+    if (nextSession && next && !redirecting) {
+      const here = location.pathname + location.search + location.hash;
+      if (next !== here) {
+        redirecting = true;
+        location.assign(next);
+      }
     }
   }
 
@@ -66,8 +70,10 @@
     try {
       const { data } = await client.auth.getSession();
       setSignedIn(data.session);
+      if (!data.session && loginRequested) openDialog();
     } catch {
       setSignedIn(null);
+      if (loginRequested) openDialog();
     }
   }
 
@@ -97,6 +103,11 @@
     openButton.disabled = true;
     try {
       await client.auth.signOut();
+      const url = new URL(location.href);
+      url.searchParams.delete('next');
+      url.searchParams.delete('login');
+      history.replaceState({}, '', url.pathname + url.search + url.hash);
+      setSignedIn(null);
     } finally {
       openButton.disabled = false;
     }
@@ -140,7 +151,7 @@
     submitButton.disabled = true;
     submitButton.textContent = 'Logging in…';
 
-    const { error } = await client.auth.signInWithPassword({ email, password });
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
 
     submitButton.disabled = false;
     submitButton.textContent = 'Log in';
@@ -154,7 +165,8 @@
     setPasswordVisible(false);
     setRegisterOpen(false);
     closeDialog();
-    openButton.focus();
+    setSignedIn(data.session || null);
+    if (!redirecting) openButton.focus();
   });
 
   function friendlyError(error) {

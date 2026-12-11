@@ -4,7 +4,7 @@ workbox.routing.registerRoute(
 	({ url }) =>
 		url.origin === self.location.origin &&
 		!/(\/config\.json|\/MILESTONE|\/COMMIT|\/x86images\/)/.test(url.href) &&
-		!/^\/(?:$|index\.html$|unkernel\/|files\.html$|files\.js$|styles\.css$|auth\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
+		!/^\/(?:$|index\.html$|anura(?:\/|$)|unkernel\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),
 	async (event) => {
@@ -33,8 +33,6 @@ workbox.routing.registerRoute(
 				},
 			});
 		}
-		if (event.url.pathname === "/anura" || event.url.pathname === "/anura/")
-			event.url.pathname = "/anura/index.html";
 		if (event.url.password)
 			return new Response(
 				"<script>window.location.href = window.location.href</script>",

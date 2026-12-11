@@ -17,11 +17,8 @@
   const uploadTop = document.querySelector('[data-upload-top]');
   const uploadButtons = [...document.querySelectorAll('[data-upload-open]')];
 
-  if (!app || !locked || !window.supabase?.createClient) return;
-
-  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
-  });
+  const client = window.maltAuth?.client;
+  if (!app || !locked || !client) return;
 
   let session = null;
   let quota = 5 * 1024 ** 3;

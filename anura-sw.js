@@ -33,13 +33,13 @@ importScripts(
 	"/sw/routes/dav.js?v=5",
 	"/sw/routes/filepicker.js",
 	"/sw/routes/proxy.js",
-	"/sw/routes/main.js?v=5",
+	"/sw/routes/main.js?v=6",
 );
 
 // A new worker must not keep serving the previous build's files from Filer's
 // cache. The page's old Boot.js can be stuck on a cached /MILESTONE response,
 // so it cannot be relied on to invalidate /anura_files.
-const SW_BUILD = "5";
+const SW_BUILD = "6";
 (async () => {
 	await bootStrapFSReady;
 	const previous = await idbKeyval.get("anura-sw-build");

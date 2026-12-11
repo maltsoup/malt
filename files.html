@@ -8,9 +8,31 @@
   <meta name="theme-color" content="#17191e">
   <link rel="canonical" href="https://malt.pepr.org/files.html">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+  <style>html[data-auth-gate] body { visibility: hidden; }</style>
+  <script>
+    (() => {
+      document.documentElement.setAttribute('data-auth-gate', 'pending');
+      const next = location.pathname + location.search + location.hash;
+      let hasSession = false;
+      try {
+        hasSession = Object.keys(localStorage).some((key) => /^sb-.*-auth-token$/.test(key));
+      } catch {}
+      if (!hasSession) {
+        location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+        return;
+      }
+      setTimeout(() => {
+        if (document.documentElement.hasAttribute('data-auth-gate')) {
+          location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+        }
+      }, 12000);
+    })();
+  </script>
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
-  <script defer src="files.js?v=2"></script>
+  <script defer src="auth-client.js?v=1"></script>
+  <script defer src="gate.js?v=1"></script>
+  <script defer src="files.js?v=3"></script>
 </head>
 <body class="files-page">
   <header class="files-header">

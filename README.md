@@ -1,14 +1,16 @@
 # Malt
 
-A minimal coming-soon page: a flat dark background, centered “coming soon”
-text, links to unkernel and AnuraOS, and a white login button in the top-right
-corner.
+A minimal private launcher: a flat dark background, centered “coming soon”
+text when signed out, app cards for unkernel, AnuraOS and Files when signed in,
+and a white login button in the top-right corner.
 
 ## Files
 
 - `index.html` — page markup.
 - `styles.css` — flat dark theme.
-- `auth.js` — username/password login via Supabase.
+- `auth.js` — homepage login UI and signed-in/out state.
+- `auth-client.js` — shared Supabase client and safe `?next=` handling.
+- `gate.js` — session check for the protected entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
@@ -43,6 +45,18 @@ remembered in this origin's `localStorage`.
 The login panel also has a **Register** button below **Log in**; clicking it
 shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
+
+The signed-out homepage shows only “coming soon” and the login button. Once
+signed in, the unkernel, AnuraOS and Files cards appear and “coming soon”
+disappears. The login state is shared across the origin through Supabase's
+`localStorage` session.
+
+`/unkernel/`, `/anura/`, `/files.html` and `/browser/` reject a direct visit
+without a stored session and redirect to `/?next=<path>&login=1`, which opens
+the login dialog and returns to the requested page after a successful login.
+This is a client-side gate on a static GitHub Pages site: it keeps the entry
+pages out of the signed-out UI, but it cannot make the JavaScript, WASM or
+image files themselves secret.
 
 ## unkernel
 
@@ -122,9 +136,10 @@ remains available.
 
 The app registers a service worker at `/anura-sw.js` with scope `/`, so it
 controls the whole origin. Its catch-all route excludes the homepage,
-unkernel, Files and the site's own files, and serves `/anura/` as
-`/anura/index.html` from the app's virtual filesystem (for offline use).
-This keeps the rest of the site on the network and out of Anura's cache.
+`/anura/`, unkernel, Files, the auth gate and the site's own files. The entry
+page is always fetched from GitHub Pages so a stale cached copy cannot skip
+the login gate. This keeps the rest of the site on the network and out of
+Anura's cache.
 
 Patches applied to the upstream static build:
 
@@ -140,7 +155,9 @@ Patches applied to the upstream static build:
   backoff when the active socket drops, and keeps `wsproxyURL` in sync with
   the socket actually in use;
 - the entry page lives at `anura/index.html` with `<base href="/">`; the
-  OOBE fetches `cache-load.json` absolutely and caches `anura/index.html`;
+  OOBE fetches `cache-load.json` absolutely, but the entry page itself is
+  always fetched from the network so the auth gate cannot be bypassed by a
+  cached copy;
 - the manifest's `start_url` is `/anura/`;
 - the x86 installer retries failed downloads across four CDN hostnames,
   writes each chunk straight to IndexedDB, resumes after a reload, limits
@@ -151,10 +168,10 @@ Patches applied to the upstream static build:
   matched the service worker's own route scripts);
 - a new `anura-sw.js` build invalidates `/anura_files` once, so an update
   cannot keep serving the previous build's cached scripts; the changed
-  route scripts are imported with a `?v=5` marker and `Boot` forces a
+  route scripts are imported with a `?v=6` marker and `Boot` forces a
   service-worker update check;
 - `cache-load.json` uses root-relative paths without `./` prefixes;
-- `anura-sw.js` and `lib/Boot.js` carry a `?v=5` marker so browsers pick up
+- `anura-sw.js` and `lib/Boot.js` carry a `?v=6` marker so browsers pick up
   the new worker, and `MILESTONE` changes on deploy so existing installs
   invalidate `/anura_files` and re-preload the new build.
 
@@ -172,11 +189,18 @@ compatible). GitHub Pages cannot send COOP/COEP, so the page is not
 cross-origin isolated; AnuraOS's Linux VM does not use SharedArrayBuffer and
 boots normally.
 
+AnuraOS's runtime stays at the repository root because the upstream build
+hardcodes `/lib`, `/libs`, `/apps`, `/bin`, `/bios` and `/sw`, and its app
+loader builds iframe URLs from those paths. Moving them under `/anura/apps`
+would require patching the build, the app loader and the service worker. It
+would not add real access control, since GitHub Pages serves static files
+regardless of the page gate.
+
 ## Files
 
 Signed-in accounts get 5 GB of private storage. The **Files** card appears on
 the home page only while a session is active; `files.html` also checks the
-session and shows a login prompt otherwise.
+session and redirects signed-out visitors to the login page.
 
 The browser never sees the Hugging Face S3 keys. It calls the `malt-storage`
 Supabase Edge Function with its access token; the function verifies the user,

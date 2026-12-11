@@ -3,37 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Malt — Coming Soon</title>
-  <meta name="description" content="The personal site of Malt. Coming soon.">
+  <title>Malt</title>
+  <meta name="description" content="The personal site of Malt.">
   <meta name="theme-color" content="#17191e">
   <link rel="canonical" href="https://malt.pepr.org/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Malt — Coming Soon">
-  <meta property="og:description" content="The personal site of Malt. Coming soon.">
+  <meta property="og:title" content="Malt">
+  <meta property="og:description" content="The personal site of Malt.">
   <meta property="og:url" content="https://malt.pepr.org/">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Malt — Coming Soon">
-  <meta name="twitter:description" content="The personal site of Malt. Coming soon.">
+  <meta name="twitter:title" content="Malt">
+  <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+  <script>
+    // Pick the likely state before first paint so the page does not jump once
+    // Supabase finishes checking the stored session.
+    try {
+      document.documentElement.dataset.authState = Object.keys(localStorage).some((key) => /^sb-.*-auth-token$/.test(key)) ? 'in' : 'out';
+    } catch {
+      document.documentElement.dataset.authState = 'out';
+    }
+  </script>
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
-  <script defer src="auth.js?v=form"></script>
+  <script defer src="auth-client.js?v=1"></script>
+  <script defer src="auth.js?v=3"></script>
 </head>
 <body>
   <main class="home">
-    <p class="coming-soon">coming soon</p>
+    <p class="coming-soon" data-auth-out>coming soon</p>
 
-    <a class="app-card" href="unkernel/">
+    <a class="app-card" href="unkernel/" data-auth-only>
       <span class="app-card-title">unkernel</span>
       <span class="app-card-sub">real Linux, in your browser</span>
     </a>
 
-    <a class="app-card" href="anura/">
+    <a class="app-card" href="anura/" data-auth-only>
       <span class="app-card-title">AnuraOS</span>
       <span class="app-card-sub">webOS with Linux emulation</span>
     </a>
 
-    <a class="app-card" href="files.html" data-auth-only hidden>
+    <a class="app-card" href="files.html" data-auth-only>
       <span class="app-card-title">Files</span>
       <span class="app-card-sub">private 5 GB storage</span>
     </a>

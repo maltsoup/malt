@@ -11,6 +11,11 @@
 
 [hidden] { display: none !important; }
 
+/* The signed-out and signed-in views have different heights. Keep the card
+   box the same size so the centered content does not jump when auth resolves. */
+html:not([data-auth-state="in"]) [data-auth-only] { display: none !important; }
+html[data-auth-state="in"] [data-auth-out] { display: none !important; }
+
 html,
 body { height: 100%; }
 
@@ -25,8 +30,10 @@ body {
 
 .home {
   display: grid;
+  align-content: center;
   justify-items: center;
   gap: 20px;
+  min-height: 320px;
 }
 
 .coming-soon {

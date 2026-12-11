@@ -5,6 +5,29 @@
 		<link rel="icon" type="image/svg+xml" href="./icon.png" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Browser</title>
+		<style>html[data-auth-gate] body { visibility: hidden; }</style>
+		<script>
+			(() => {
+				document.documentElement.setAttribute('data-auth-gate', 'pending');
+				const next = location.pathname + location.search + location.hash;
+				let hasSession = false;
+				try {
+					hasSession = Object.keys(localStorage).some((key) => /^sb-.*-auth-token$/.test(key));
+				} catch {}
+				if (!hasSession) {
+					location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+					return;
+				}
+				setTimeout(() => {
+					if (document.documentElement.hasAttribute('data-auth-gate')) {
+						location.replace('/?next=' + encodeURIComponent(next) + '&login=1');
+					}
+				}, 12000);
+			})();
+		</script>
+		<script defer src="/vendor/supabase.js?v=2.120.0"></script>
+		<script defer src="/auth-client.js?v=1"></script>
+		<script defer src="/gate.js?v=1"></script>
 
 		<!--ssr-head-->
 		<script type="module" crossorigin src="./assets/index-CdhWAvjq.js"></script>
