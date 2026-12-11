@@ -74,6 +74,9 @@
     for (const element of document.querySelectorAll('[data-auth-only]')) {
       element.hidden = !nextSession;
     }
+    if (!nextSession) {
+      document.getElementById('settings-dialog')?.close();
+    }
     if (nextSession && next && !redirecting) {
       const here = location.pathname + location.search + location.hash;
       if (next !== here) {

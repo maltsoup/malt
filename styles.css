@@ -82,10 +82,16 @@ body {
   font-size: 12px;
 }
 
-.login-button {
+.top-actions {
   position: fixed;
   top: 20px;
   right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-button {
   min-width: 96px;
   padding: 9px 16px;
   border: 1px solid #ffffff;
@@ -101,6 +107,134 @@ body {
 .login-button:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 3px;
+}
+
+.settings-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #1d2025;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.settings-button:hover {
+  border-color: #ffffff4d;
+  background: #22262c;
+}
+
+.settings-button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.settings-dialog {
+  width: min(360px, calc(100% - 40px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+}
+
+.settings-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.settings-panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #1d2025;
+}
+
+.settings-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+}
+
+.settings-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.settings-label {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-hint {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-toggle {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: #3a3f47;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.settings-toggle::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 120ms ease;
+}
+
+.settings-toggle:checked { background: #4f7cff; }
+
+.settings-toggle:checked::before { transform: translateX(16px); }
+
+.settings-toggle:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.settings-done {
+  padding: 9px 14px;
+  border: 1px solid #ffffff;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #121418;
+  font: 600 13px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  cursor: pointer;
+}
+
+.settings-done:hover { background: #e8e9eb; }
+
+.settings-done:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .login-dialog {
@@ -257,7 +391,7 @@ body {
 }
 
 @media (max-width: 480px) {
-  .login-button {
+  .top-actions {
     top: 14px;
     right: 14px;
   }
