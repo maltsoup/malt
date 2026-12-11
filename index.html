@@ -315,12 +315,13 @@
         } catch {}
       }
 
-      function focusFake() {
+      function focusLauncher() {
         try {
-          fakeFrame.contentWindow.focus();
+          document.body.tabIndex = -1;
+          document.body.focus({ preventScroll: true });
         } catch {
           try {
-            fakeFrame.focus();
+            document.body.focus();
           } catch {}
         }
       }
@@ -345,15 +346,13 @@
         frame.inert = true;
         closeButton.inert = true;
         document.title = location.hostname || originalTitle;
-        focusFake();
-        // The app may focus itself while it loads behind the cover. Take the
-        // keyboard back so the Ctrl gesture keeps working.
-        setTimeout(() => {
-          if (fakeShown) focusFake();
-        }, 300);
-        setTimeout(() => {
-          if (fakeShown) focusFake();
-        }, 1200);
+        // Keep the keyboard on the launcher so the Ctrl gesture works even
+        // while the cover iframe is still loading. Clicking the cover moves
+        // focus into it, whose page listens for the same gesture.
+        try {
+          frame.blur();
+        } catch {}
+        focusLauncher();
       }
 
       function dismissFake() {
@@ -561,16 +560,12 @@
         }
         wrap.dataset.loading = '0';
         if (fakeShown) {
-          focusFake();
+          focusLauncher();
         } else {
           try {
             frame.contentWindow.focus();
           } catch {}
         }
-      });
-
-      fakeFrame.addEventListener('load', () => {
-        if (fakeShown) focusFake();
       });
 
       window.addEventListener('message', (event) => {
