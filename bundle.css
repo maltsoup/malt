@@ -153,10 +153,10 @@ body.platform-tablet .aliceWMwin .title {
  * iframe is resized. Keep them out of layout and paint while the window is
  * being sized, then let them update once when the size is final.
  */
-.aliceWMwin.resizing .content,
-.aliceWMwin.maxtransition .content,
-.aliceWMwin.remaxtransitionx .content,
-.aliceWMwin.remaxtransitiony .content {
+.aliceWMwin.resizing .content:has(> iframe),
+.aliceWMwin.maxtransition .content:has(> iframe),
+.aliceWMwin.remaxtransitionx .content:has(> iframe),
+.aliceWMwin.remaxtransitiony .content:has(> iframe) {
 	content-visibility: hidden;
 }
 
