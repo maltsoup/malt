@@ -147,11 +147,6 @@
 <link rel="apple-touch-icon" href="/unkernel/apple-touch-icon.png">
 <!-- Installable as an app (public/manifest.webmanifest). -->
 <link rel="manifest" href="/unkernel/manifest.webmanifest">
-  <!-- GitHub Pages sends no COOP/COEP. This service worker adds them, which
-       lets unkernel use SharedArrayBuffer, run the kernel in a worker, and
-       spread it over more than one CPU. It reloads once on the first visit. -->
-  <script>window.coi = { quiet: true, coepCredentialless: () => false, coepDegrade: () => false };</script>
-  <script src="/unkernel/coi-serviceworker.min.js"></script>
   <script type="module" crossorigin src="/unkernel/assets/index-D_qJyvje.js"></script>
   <link rel="modulepreload" crossorigin href="/unkernel/assets/net-tunnel-Dw0sSJXf.js">
   <link rel="modulepreload" crossorigin href="/unkernel/assets/load-B9z1uRbx.js">
