@@ -342,9 +342,18 @@
         fakeFrame.hidden = false;
         fakeFrame.setAttribute('aria-hidden', 'false');
         frame.setAttribute('aria-hidden', 'true');
+        frame.inert = true;
         closeButton.inert = true;
         document.title = location.hostname || originalTitle;
         focusFake();
+        // The app may focus itself while it loads behind the cover. Take the
+        // keyboard back so the Ctrl gesture keeps working.
+        setTimeout(() => {
+          if (fakeShown) focusFake();
+        }, 300);
+        setTimeout(() => {
+          if (fakeShown) focusFake();
+        }, 1200);
       }
 
       function dismissFake() {
@@ -353,6 +362,7 @@
         fakeFrame.hidden = true;
         fakeFrame.setAttribute('aria-hidden', 'true');
         frame.setAttribute('aria-hidden', 'false');
+        frame.inert = false;
         closeButton.inert = false;
         document.title = originalTitle;
       }
@@ -364,6 +374,7 @@
         fakeFrame.hidden = true;
         fakeFrame.setAttribute('aria-hidden', 'true');
         frame.setAttribute('aria-hidden', 'false');
+        frame.inert = false;
         closeButton.inert = false;
         document.title = originalTitle;
         focusApp();
