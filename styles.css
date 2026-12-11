@@ -256,16 +256,6 @@ body {
   cursor: wait;
 }
 
-/* On touch devices and short viewports, hide the launcher while the login
-   dialog is open and pin the dialog near the top. The on-screen keyboard can
-   resize or pan the viewport, which would otherwise make the centered text
-   (and the dialog) visibly move. any-pointer catches touchscreen Chromebooks
-   whose trackpad is the primary pointer. */
-@media (max-height: 560px), (any-pointer: coarse) {
-  html.auth-dialog-open .home { visibility: hidden; }
-  .login-dialog { margin: 12px auto auto; }
-}
-
 @media (max-width: 480px) {
   .login-button {
     top: 14px;

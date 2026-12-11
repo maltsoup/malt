@@ -103,7 +103,6 @@
     form.reset();
     setPasswordVisible(false);
     setRegisterOpen(false);
-    document.documentElement.classList.add('auth-dialog-open');
     // showModal() focuses the first focusable element. On a touch device,
     // focus the invisible sentinel so the username field does not open the
     // on-screen keyboard before the user taps it.
@@ -122,7 +121,6 @@
 
   function closeDialog() {
     if (dialog.open) dialog.close();
-    document.documentElement.classList.remove('auth-dialog-open');
   }
 
   openButton.addEventListener('click', async () => {
@@ -149,7 +147,6 @@
   });
 
   dialog.addEventListener('close', () => {
-    document.documentElement.classList.remove('auth-dialog-open');
     setError('');
     setPasswordVisible(false);
     setRegisterOpen(false);
