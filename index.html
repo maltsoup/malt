@@ -43,7 +43,7 @@
       <span class="app-card-sub">webOS with Linux emulation</span>
     </a>
 
-    <a class="app-card" href="https://gd-webport.pages.dev/" data-auth-only data-open-in-app>
+    <a class="app-card" href="gd/" data-auth-only data-open-in-app>
       <span class="app-card-title">Geometry Dash</span>
       <span class="app-card-sub">browser webport</span>
     </a>
@@ -252,6 +252,7 @@
       if (!wrap || !frame || !closeButton || !fakeFrame) return;
 
       const OPEN_KEY = 'malt-open-app';
+      const FORCED_KEY = 'malt-open-in-app';
       const COI_KEY = 'malt-home-coi-attempt';
       const SAME_URL_KEY = 'malt-keep-same-url';
       const OLD_SAME_URL_KEY = 'malt-keep-anura-url';
@@ -412,9 +413,18 @@
         }
       }
 
+      function forcedApp() {
+        try {
+          return sessionStorage.getItem(FORCED_KEY) === '1';
+        } catch {
+          return false;
+        }
+      }
+
       function forgetSession() {
         try {
           sessionStorage.removeItem(OPEN_KEY);
+          sessionStorage.removeItem(FORCED_KEY);
           sessionStorage.removeItem(COI_KEY);
         } catch {}
       }
@@ -561,6 +571,11 @@
         // with data-open-in-app always stay in the layer.
         if (!inApp && !keepSameUrl() && !fakeEnabled()) return;
         event.preventDefault();
+        if (inApp) {
+          try {
+            sessionStorage.setItem(FORCED_KEY, '1');
+          } catch {}
+        }
         if (url.origin === location.origin) {
           openTarget(url.pathname + url.search + url.hash);
         } else {
@@ -591,11 +606,12 @@
         }
       });
 
-      // External apps are kept in the layer even when both overlay settings
-      // are off, so turning those settings off must not close the game.
+      // Apps opened from a data-open-in-app card are kept in the layer even
+      // when both overlay settings are off, so turning those settings off
+      // must not close the game.
       function externalOpen() {
         const target = sessionTarget();
-        return !!target && isExternalTarget(target);
+        return !!target && (forcedApp() || isExternalTarget(target));
       }
 
       window.addEventListener('message', (event) => {
@@ -667,7 +683,7 @@
       try {
         fakeEnabledState = fakePrefs().enabled;
         const target = sessionTarget();
-        if (target && (isExternalTarget(target) || keepSameUrl() || fakeEnabled())) {
+        if (target && (forcedApp() || isExternalTarget(target) || keepSameUrl() || fakeEnabled())) {
           openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);

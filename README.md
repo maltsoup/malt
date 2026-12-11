@@ -13,6 +13,8 @@ when signed in, and a white login button in the top-right corner.
 - `gate.js` — session check for the protected entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
+- `gd/index.html` — local copy of the Geometry Dash webport page; its
+  original base href loads the game assets from jsDelivr.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
 - `unkernel/` — the static unkernel build served at `/unkernel/`.
 - `.nojekyll` — tells GitHub Pages to serve the files as-is.
@@ -107,10 +109,10 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 (the gear next to **Log out**) and turn on **Keep same URL**; it is off by
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
-launcher URL. That currently covers **unkernel**, **AnuraOS** and
-**Files**. The **Geometry Dash** card also uses the layer even though the
-game is cross-origin. Other external links, downloads, and
-Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
+launcher URL. That currently covers **unkernel**, **AnuraOS**, **Files**
+and **Geometry Dash** (the game card always uses the layer). Other
+external links, downloads, and Ctrl/Cmd/middle-click keep their normal
+browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When
@@ -136,13 +138,21 @@ the app's own files are unchanged.
 
 ## Geometry Dash
 
-The **Geometry Dash** card opens the browser webport at
-<https://gd-webport.pages.dev/> inside Malt's full-screen app layer instead
-of a separate tab. The game is cross-origin and loads its own files from
-its CDN, so it skips the COOP/COEP reload used by same-origin apps; the
-launcher URL stays put and **← Malt** returns to the homepage. When the
-fake error cover is on, it covers the game too. The source is
-[Ale7208/Geometry-Dash-Webport](https://github.com/Ale7208/Geometry-Dash-Webport).
+The **Geometry Dash** card opens a local copy of the browser webport at
+`/gd/` inside Malt's full-screen app layer instead of linking to another
+site. The page keeps the webport's original
+`<base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">`,
+so the game's WASM, data chunks and other runtime files load from jsDelivr
+exactly as they do on <https://gd-webport.pages.dev/>. The launcher URL
+stays put and **← Malt** returns to the homepage. When the fake error
+cover is on, it covers the game too.
+
+The game's own root-scoped shell service worker is intentionally not
+registered in this copy: on Malt that scope belongs to `anura-sw.js`. The
+loader still caches the game chunks in Cache Storage. The webport source is
+[Ale7208/Geometry-Dash-Webport](https://github.com/Ale7208/Geometry-Dash-Webport);
+the asset source is
+[Ale7208/geometry-dash-wasm](https://github.com/Ale7208/geometry-dash-wasm).
 
 ## AnuraOS
 
