@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
   <title>Malt</title>
   <meta name="description" content="The personal site of Malt.">
   <meta name="theme-color" content="#17191e">
@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
   <script>
     // Pick the likely state before first paint so the page does not jump once
     // Supabase finishes checking the stored session.
@@ -27,7 +27,7 @@
   </script>
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
   <script defer src="auth-client.js?v=1"></script>
-  <script defer src="auth.js?v=4"></script>
+  <script defer src="auth.js?v=5"></script>
 </head>
 <body>
   <main class="home">
@@ -52,6 +52,7 @@
   <button class="login-button" type="button" data-auth-open>Log in</button>
 
   <dialog class="login-dialog" id="auth-dialog" aria-label="Log in">
+    <button class="dialog-focus-sentinel" type="button" tabindex="-1" aria-hidden="true" data-auth-focus-sentinel></button>
     <form class="login-panel" data-auth-form novalidate>
       <input class="login-input" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" required data-auth-username>
 

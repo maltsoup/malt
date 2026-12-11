@@ -30,6 +30,7 @@
   const passwordToggle = document.querySelector('[data-password-toggle]');
   const registerButton = document.querySelector('[data-register-toggle]');
   const registerNote = document.querySelector('#register-note');
+  const focusSentinel = document.querySelector('[data-auth-focus-sentinel]');
 
   if (!openButton || !dialog || !form) return;
 
@@ -102,12 +103,26 @@
     form.reset();
     setPasswordVisible(false);
     setRegisterOpen(false);
+    document.documentElement.classList.add('auth-dialog-open');
+    // showModal() focuses the first focusable element. On a touch device,
+    // focus the invisible sentinel so the username field does not open the
+    // on-screen keyboard before the user taps it.
+    const physicalKeyboard = matchMedia('(hover: hover) and (pointer: fine)').matches && navigator.maxTouchPoints === 0;
+    if (focusSentinel && !physicalKeyboard) {
+      focusSentinel.setAttribute('autofocus', '');
+    } else if (focusSentinel) {
+      focusSentinel.removeAttribute('autofocus');
+    }
     if (!dialog.open) dialog.showModal();
-    requestAnimationFrame(() => usernameInput.focus({ preventScroll: true }));
+    if (focusSentinel) focusSentinel.removeAttribute('autofocus');
+    if (physicalKeyboard) {
+      requestAnimationFrame(() => usernameInput.focus({ preventScroll: true }));
+    }
   }
 
   function closeDialog() {
     if (dialog.open) dialog.close();
+    document.documentElement.classList.remove('auth-dialog-open');
   }
 
   openButton.addEventListener('click', async () => {
@@ -134,6 +149,7 @@
   });
 
   dialog.addEventListener('close', () => {
+    document.documentElement.classList.remove('auth-dialog-open');
     setError('');
     setPasswordVisible(false);
     setRegisterOpen(false);
