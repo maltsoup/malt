@@ -1,5 +1,299 @@
 /* global workbox, corsheaders, Buffer */
 
+/*
+ * Malt: the upstream Firefox/WASM app does not expose its Gecko instance and
+ * its tab drag does not work in this SingleProcess build (the platform drag
+ * service is unavailable). Append a small adapter to the app bundle when it
+ * is served. It captures the Gecko instance, restores the last tab list from
+ * localStorage, and reorders tabs with gBrowser.moveTabTo() on mouse drag.
+ */
+function maltFirefoxPatch() {
+	if (globalThis.__maltFirefoxPatch) return;
+	const GeckoClass =
+		typeof Ce !== "undefined"
+			? Ce
+			: typeof W !== "undefined" && W
+				? W.k
+				: undefined;
+	if (
+		!GeckoClass ||
+		!GeckoClass.prototype ||
+		typeof GeckoClass.prototype.load !== "function"
+	)
+		return;
+	globalThis.__maltFirefoxPatch = true;
+
+	const STORAGE_KEY = "malt-firefox-tabs-v1";
+	const SAVE_INTERVAL = 1000;
+	const RESTORE_DELAY = 3000;
+
+	let lastTabs = null;
+
+	const tabSnapshot = `JSON.stringify([...gBrowser.tabContainer.allTabs]
+		.filter(t => !t.closing && !t.hidden)
+		.map(t => {
+			let url = t.linkedBrowser?.currentURI?.spec || "";
+			if (!url || url === "about:blank" || url.startsWith("about:newtab")) {
+				url = t.getAttribute("malt-last-url") || "";
+			} else {
+				try { t.setAttribute("malt-last-url", url); } catch (e) {}
+			}
+			return {
+				url,
+				title: t.label || "",
+				pinned: !!t.pinned,
+				active: !!t.selected
+			};
+		}))`;
+
+	function saveTabs(instance) {
+		if (instance.__maltSaveReady === false) return;
+		try {
+			instance.evalChrome(tabSnapshot).then((json) => {
+				if (!json) return;
+				let tabs;
+				try {
+					tabs = JSON.parse(json);
+				} catch {
+					return;
+				}
+				tabs = tabs.filter(
+					(t) =>
+						t.url &&
+						t.url !== "about:blank" &&
+						!t.url.startsWith("about:newtab")
+				);
+				if (!tabs.length) return;
+				lastTabs = tabs;
+				try {
+					localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
+				} catch {}
+			}).catch(() => {});
+		} catch {}
+	}
+
+	// evalChrome() can run before browser.xhtml is ready. Keep trying for a
+	// while and let the callback decide whether the result is final.
+	function runChromeWithRetry(instance, script, done, tries) {
+		let left = tries;
+		const attempt = () => {
+			if (left-- <= 0) {
+				done("exhausted");
+				return;
+			}
+			let pending;
+			try {
+				pending = instance.evalChrome(script);
+			} catch {
+				setTimeout(attempt, 1000);
+				return;
+			}
+			Promise.resolve(pending)
+				.then((result) => {
+					if (done(result) === false) setTimeout(attempt, 1000);
+				})
+				.catch(() => setTimeout(attempt, 1000));
+		};
+		attempt();
+	}
+
+	function restoreTabs(instance) {
+		let raw;
+		try {
+			raw = localStorage.getItem(STORAGE_KEY);
+		} catch {
+			instance.__maltSaveReady = true;
+			return;
+		}
+		let tabs;
+		try {
+			tabs = JSON.parse(raw);
+		} catch {
+			instance.__maltSaveReady = true;
+			return;
+		}
+		if (!Array.isArray(tabs) || !tabs.length) {
+			instance.__maltSaveReady = true;
+			return;
+		}
+		const payload = JSON.stringify(tabs);
+		const script = `(() => {
+			if (window.__maltRestoringTabs) return "busy";
+			if (typeof gBrowser === "undefined" || typeof Services === "undefined" || !gBrowser.tabContainer)
+				return "not-ready";
+			window.__maltRestoringTabs = true;
+			try {
+				const list = ${payload};
+				if (!Array.isArray(list) || !list.length) return "empty";
+				const signature = list.map((t) => String(t.url || "")).join("\\n");
+				if (window.__maltRestoredSignature === signature) return "already";
+				const principal = Services.scriptSecurityManager.getSystemPrincipal();
+				const existing = [...gBrowser.tabContainer.allTabs];
+				const added = [];
+				for (const t of list) {
+					const url = String(t.url || "");
+					if (!url || url === "about:blank") continue;
+					try {
+						const tab = gBrowser.addTab(url, { triggeringPrincipal: principal, pinned: !!t.pinned });
+						try { tab.setAttribute("malt-last-url", url); } catch (e) {}
+						added.push({
+							tab,
+							active: !!t.active
+						});
+					} catch (e) {}
+				}
+				if (!added.length) return "none";
+				for (const t of existing) {
+					try { gBrowser.removeTab(t); } catch (e) {}
+				}
+				const active = added.find((entry) => entry.active);
+				gBrowser.selectedTab = (active && active.tab) || added[0].tab;
+				window.__maltRestoredSignature = signature;
+				return "restored " + added.length;
+			} finally {
+				window.__maltRestoringTabs = false;
+			}
+		})()`;
+		runChromeWithRetry(instance, script, (result) => {
+			if (result === "exhausted") {
+				instance.__maltSaveReady = true;
+				return;
+			}
+			if (
+				typeof result === "string" &&
+				(result.startsWith("restored") ||
+					result === "already" ||
+					result === "none" ||
+					result === "empty")
+			) {
+				instance.__maltSaveReady = true;
+				return true;
+			}
+			return false;
+		}, 30);
+	}
+
+	function installDrag(instance) {
+		const script = `(() => {
+			if (window.__maltTabDragInstalled) return "already";
+			if (typeof gBrowser === "undefined" || !gBrowser.tabContainer) return "not-ready";
+			const tc = gBrowser.tabContainer;
+			let st = null;
+			const getTab = (e) => e.target && e.target.closest ? e.target.closest("tab") : null;
+			tc.addEventListener("mousedown", (e) => {
+				if (e.button !== 0) return;
+				if (e.target.closest && e.target.closest(".tab-close-button")) return;
+				const tab = getTab(e);
+				if (!tab) return;
+				st = { tab, x: e.clientX };
+			}, true);
+			window.addEventListener("mousemove", (e) => {
+				if (!st || !(e.buttons & 1)) return;
+				if (Math.abs(e.clientX - st.x) < 5) return;
+				const tabs = [...tc.allTabs].filter((t) => !t.hidden && !t.closing);
+				let target = null;
+				for (const t of tabs) {
+					const r = t.getBoundingClientRect();
+					if (e.clientX >= r.left && e.clientX < r.right) { target = t; break; }
+				}
+				if (!target) {
+					let best = Infinity;
+					for (const t of tabs) {
+						const r = t.getBoundingClientRect();
+						const d = Math.abs(e.clientX - (r.left + r.width / 2));
+						if (d < best) { best = d; target = t; }
+					}
+				}
+				if (!target || target === st.tab) return;
+				const idx = tabs.indexOf(target);
+				const cur = tabs.indexOf(st.tab);
+				if (idx !== cur) gBrowser.moveTabTo(st.tab, idx);
+				st.x = e.clientX;
+			}, true);
+			window.addEventListener("mouseup", () => { st = null; }, true);
+			window.addEventListener("dragstart", (e) => {
+				if (e.target.closest && e.target.closest("tab")) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+			}, true);
+			window.__maltTabDragInstalled = true;
+			return "installed";
+		})()`;
+		runChromeWithRetry(
+			instance,
+			script,
+			(result) =>
+				result === "installed" ||
+				result === "already" ||
+				result === "exhausted",
+			30,
+		);
+	}
+
+	const origInit = GeckoClass.prototype.init;
+	GeckoClass.prototype.init = async function (...args) {
+		const result = await origInit.apply(this, args);
+		globalThis.__maltGecko = this;
+		return result;
+	};
+
+	const origLoad = GeckoClass.prototype.load;
+	GeckoClass.prototype.load = async function (...args) {
+		const result = await origLoad.apply(this, args);
+		globalThis.__maltGecko = this;
+		this.__maltSaveReady = false;
+		setTimeout(() => {
+			installDrag(this);
+			restoreTabs(this);
+		}, RESTORE_DELAY);
+		if (!this.__maltSaveTimer) {
+			this.__maltSaveTimer = setInterval(() => saveTabs(this), SAVE_INTERVAL);
+		}
+		return result;
+	};
+
+	globalThis.addEventListener("pagehide", () => {
+		if (lastTabs) {
+			try {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(lastTabs));
+			} catch {}
+		}
+	});
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden" && globalThis.__maltGecko) {
+			saveTabs(globalThis.__maltGecko);
+		}
+	});
+}
+
+const MALT_FIREFOX_PATCH =
+	"\n/* malt-firefox-patch v1 */\n;(" + maltFirefoxPatch.toString() + ")();\n";
+
+function isMaltFirefoxBundle(path) {
+	const normalized = path.replace(/\/+/g, "/");
+	return /(?:^|\/)com\.mozilla\.firefox\.app\/assets\/[^/]+\.js$/.test(normalized);
+}
+
+async function maybePatchFirefoxApp(path, response) {
+	if (!isMaltFirefoxBundle(path) || !response.ok) return response;
+	let text;
+	try {
+		text = await response.text();
+	} catch {
+		return response;
+	}
+	if (text.includes("malt-firefox-patch v1")) return response;
+	const headers = new Headers(response.headers);
+	headers.set("content-type", "text/javascript; charset=utf-8");
+	headers.set("cache-control", "no-store");
+	return new Response(text + MALT_FIREFOX_PATCH, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
 async function serveFile(path, fsOverride, shOverride) {
 	let fs;
 	let sh;
@@ -48,13 +342,14 @@ async function serveFile(path, fsOverride, shOverride) {
 		}
 		const type = mime.default.getType(path) || "application/octet-stream";
 
-		return new Response(await fs.promises.readFile(path), {
+		const response = new Response(await fs.promises.readFile(path), {
 			headers: {
 				"Content-Type": type,
 				"Content-Disposition": `inline; filename="${path.split("/").pop()}"`,
 				...corsheaders,
 			},
 		});
+		return maybePatchFirefoxApp(path, response);
 	} catch (e) {
 		return new Response(
 			JSON.stringify({ error: e.message, code: e.code, status: 404 }),

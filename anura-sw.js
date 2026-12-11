@@ -28,7 +28,7 @@ workbox.core.clientsClaim();
 
 importScripts("/sw/consts.js", "/sw/messages.js", "/sw/fs.js");
 importScripts(
-	"/sw/routes/fs.js",
+	"/sw/routes/fs.js?v=1",
 	"/sw/routes/display.js?v=5",
 	"/sw/routes/dav.js?v=5",
 	"/sw/routes/filepicker.js",
