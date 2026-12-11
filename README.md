@@ -88,23 +88,35 @@ pnpm -C web build
 Then copy `web/.output/public/` to `unkernel/`, drop the `.br`, `.gz`, and
 `.zst` siblings (GitHub Pages compresses on its own), and add the build's
 `index.html` shell. The browser needs WebAssembly JSPI (Chrome/Edge 137+,
-Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so the page
-is not cross-origin isolated and runs unkernel without SharedArrayBuffer;
-the kernel still boots normally on one CPU.
+Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so a direct
+visit to `/unkernel/` is not cross-origin isolated and runs unkernel without
+SharedArrayBuffer; the kernel still boots normally on one CPU.
+
+When **Keep same URL** opens unkernel over the launcher, the service worker
+adds COOP/COEP to the frame and labels its assets, so the kernel runs
+cross-origin isolated (SharedArrayBuffer, multiple CPUs). unkernel
+unregisters any root-scope service worker while booting, which would remove
+those headers mid-boot and stop its module worker. The guard at the top of
+`unkernel/index.html` keeps `/anura-sw.js` registered; preserve that script
+when updating the unkernel build. Its own preview worker at `/unkernel/vm/`
+is left alone.
+
+## Keep same URL
+
+The same-URL launcher is opt-in. A signed-in user can open **Settings**
+(the gear next to **Log out**) and turn on **Keep same URL**; it is off by
+default. When it is on, same-origin links on the homepage open in a
+full-screen layer over the launcher, so the address bar stays on the
+launcher URL. That currently covers **unkernel**, **AnuraOS** and
+**Files**. External links, downloads, and Ctrl/Cmd/middle-click keep their
+normal browser behavior. The **← Malt** button in the top-right closes the
+layer. The first launch may reload once while the service worker adds
+COOP/COEP to the launcher; after that the layer opens immediately. When
+the setting is off, every link navigates normally.
 
 ## AnuraOS
 
-The same-URL launcher is opt-in. A signed-in user can open **Settings**
-(the gear next to **Log out**) and turn on **Keep Anura on the same URL**;
-it is off by default. When it is on, the **AnuraOS** card opens Anura in a
-full-screen layer on the homepage instead of navigating to `/anura/`, so
-the address bar stays on the launcher URL. The first launch may reload
-once while the service worker adds COOP/COEP to the launcher; after that
-the layer opens immediately. The **← Malt** button in the top-right closes
-it. When the setting is off, the card navigates to `/anura/` normally. The
-direct <https://malt.pepr.org/anura/> entry point still works.
-
-The build itself is a static build of
+The AnuraOS entry point at <https://malt.pepr.org/anura/> is a static build of
 [AnuraOS](https://github.com/MercuryWorkshop/anuraOS) (continuous build of
 2026-11-04, commit `cc18239e5bf78e580265f09180cd079f9bc92f20`).
 

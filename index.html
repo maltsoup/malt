@@ -84,8 +84,8 @@
       <h2 class="settings-title">Settings</h2>
       <label class="settings-row">
         <span class="settings-copy">
-          <span class="settings-label">Keep Anura on the same URL</span>
-          <span class="settings-hint">Open AnuraOS over this page instead of going to /anura/.</span>
+          <span class="settings-label">Keep same URL</span>
+          <span class="settings-hint">Open links over this page instead of navigating away.</span>
         </span>
         <input class="settings-toggle" type="checkbox" data-setting-same-url>
       </label>
@@ -93,15 +93,15 @@
     </form>
   </dialog>
 
-  <div class="app-frame" id="anura-frame-wrap" data-loading="1" hidden>
+  <div class="app-frame" id="app-frame-wrap" data-loading="1" hidden>
     <iframe
-      id="anura-frame"
-      title="AnuraOS"
+      id="app-frame"
+      title="Malt app"
       allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera"
       allowfullscreen
     ></iframe>
-    <div class="app-frame-loading">Starting AnuraOS&hellip;</div>
-    <button class="app-frame-close" type="button" id="anura-close" title="Back to Malt" aria-label="Close AnuraOS">&larr; Malt</button>
+    <div class="app-frame-loading">Starting&hellip;</div>
+    <button class="app-frame-close" type="button" id="app-close" title="Back to Malt" aria-label="Close app">&larr; Malt</button>
   </div>
 
   <script>
@@ -111,10 +111,19 @@
       const toggle = document.querySelector('[data-setting-same-url]');
       if (!button || !dialog || !toggle) return;
 
-      const KEY = 'malt-keep-anura-url';
+      const KEY = 'malt-keep-same-url';
+      const OLD_KEY = 'malt-keep-anura-url';
       const read = () => {
         try {
-          return localStorage.getItem(KEY) === '1';
+          const current = localStorage.getItem(KEY);
+          if (current !== null) return current === '1';
+          if (localStorage.getItem(OLD_KEY) === '1') {
+            localStorage.setItem(KEY, '1');
+            localStorage.removeItem(OLD_KEY);
+            return true;
+          }
+          localStorage.removeItem(OLD_KEY);
+          return false;
         } catch {
           return false;
         }
@@ -129,7 +138,7 @@
           else localStorage.removeItem(KEY);
         } catch {}
         window.dispatchEvent(
-          new CustomEvent('malt-anura-pref-change', { detail: { sameUrl } }),
+          new CustomEvent('malt-same-url-change', { detail: { sameUrl } }),
         );
       });
 
@@ -146,21 +155,29 @@
 
   <script>
     (() => {
-      const wrap = document.getElementById('anura-frame-wrap');
-      const frame = document.getElementById('anura-frame');
-      const closeButton = document.getElementById('anura-close');
-      const card = document.querySelector('.app-card[href="anura/"]');
-      if (!wrap || !frame || !closeButton || !card) return;
+      const wrap = document.getElementById('app-frame-wrap');
+      const frame = document.getElementById('app-frame');
+      const closeButton = document.getElementById('app-close');
+      if (!wrap || !frame || !closeButton) return;
 
-      const OPEN_KEY = 'malt-open-anura';
+      const OPEN_KEY = 'malt-open-app';
       const COI_KEY = 'malt-home-coi-attempt';
-      const SAME_URL_KEY = 'malt-keep-anura-url';
+      const SAME_URL_KEY = 'malt-keep-same-url';
+      const OLD_SAME_URL_KEY = 'malt-keep-anura-url';
       let open = false;
       let preparing = false;
 
       function keepSameUrl() {
         try {
-          return localStorage.getItem(SAME_URL_KEY) === '1';
+          const current = localStorage.getItem(SAME_URL_KEY);
+          if (current !== null) return current === '1';
+          if (localStorage.getItem(OLD_SAME_URL_KEY) === '1') {
+            localStorage.setItem(SAME_URL_KEY, '1');
+            localStorage.removeItem(OLD_SAME_URL_KEY);
+            return true;
+          }
+          localStorage.removeItem(OLD_SAME_URL_KEY);
+          return false;
         } catch {
           return false;
         }
@@ -172,6 +189,26 @@
         }
       }
 
+      function sessionTarget() {
+        try {
+          const value = sessionStorage.getItem(OPEN_KEY);
+          if (!value) return null;
+          if (value === '1') return '/anura/';
+          const url = new URL(value, location.origin);
+          if (url.origin !== location.origin) return null;
+          return url.pathname + url.search + url.hash;
+        } catch {
+          return null;
+        }
+      }
+
+      function forgetSession() {
+        try {
+          sessionStorage.removeItem(OPEN_KEY);
+          sessionStorage.removeItem(COI_KEY);
+        } catch {}
+      }
+
       function showLoading() {
         preparing = true;
         wrap.hidden = false;
@@ -180,8 +217,7 @@
         setBackgroundInert(true);
       }
 
-      function show() {
-        if (open) return;
+      function show(target) {
         preparing = false;
         open = true;
         wrap.hidden = false;
@@ -189,12 +225,12 @@
         document.body.classList.add('app-open');
         setBackgroundInert(true);
         try {
-          sessionStorage.setItem(OPEN_KEY, '1');
+          sessionStorage.setItem(OPEN_KEY, target);
           sessionStorage.removeItem(COI_KEY);
         } catch {}
-        if (frame.dataset.loaded !== 'anura') {
-          frame.dataset.loaded = 'anura';
-          frame.src = '/anura/';
+        if (frame.dataset.loaded !== target) {
+          frame.dataset.loaded = target;
+          frame.src = target;
         }
       }
 
@@ -205,27 +241,25 @@
         wrap.dataset.loading = '1';
         document.body.classList.remove('app-open');
         setBackgroundInert(false);
-        try {
-          sessionStorage.removeItem(OPEN_KEY);
-          sessionStorage.removeItem(COI_KEY);
-        } catch {}
+        forgetSession();
         frame.dataset.loaded = '';
         if (frame.getAttribute('src') !== 'about:blank') {
           frame.src = 'about:blank';
         }
       }
 
-      function openAnura() {
+      function openTarget(target) {
         if (!window.crossOriginIsolated) {
-          prepareIsolation();
+          prepareIsolation(target);
           return;
         }
-        show();
+        show(target);
       }
 
-      function prepareIsolation() {
+      function prepareIsolation(target) {
         if (!('serviceWorker' in navigator)) {
-          location.assign('/anura/');
+          forgetSession();
+          location.assign(target);
           return;
         }
         let attempts = 0;
@@ -233,11 +267,12 @@
           attempts = Number(sessionStorage.getItem(COI_KEY) || 0) || 0;
         } catch {}
         if (attempts >= 2) {
-          location.assign('/anura/');
+          forgetSession();
+          location.assign(target);
           return;
         }
         try {
-          sessionStorage.setItem(OPEN_KEY, '1');
+          sessionStorage.setItem(OPEN_KEY, target);
           sessionStorage.setItem(COI_KEY, String(attempts + 1));
         } catch {}
         showLoading();
@@ -268,46 +303,70 @@
             setTimeout(reload, navigator.serviceWorker.controller ? 2000 : 5000);
           })
           .catch(() => {
-            if (preparing) location.assign('/anura/');
+            if (preparing) {
+              forgetSession();
+              location.assign(target);
+            }
           });
       }
 
-      card.addEventListener('click', (event) => {
+      document.addEventListener('click', (event) => {
+        if (event.defaultPrevented) return;
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        // The same-URL launcher is opt-in from Settings. Unless it is on,
-        // let the card behave like a normal link to /anura/.
-        if (!keepSameUrl()) return;
-        event.preventDefault();
-        if (!window.crossOriginIsolated) {
-          prepareIsolation();
+        const link = event.target.closest?.('a[href]');
+        if (!link) return;
+        if (link.target && link.target !== '_self') return;
+        if (link.hasAttribute('download')) return;
+        let url;
+        try {
+          url = new URL(link.href, location.href);
+        } catch {
           return;
         }
-        openAnura();
+        if (url.origin !== location.origin) return;
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        // Hash links stay in-page; they are not a jump to another document.
+        if (url.pathname === location.pathname && url.search === location.search) {
+          return;
+        }
+        // The same-URL launcher is opt-in from Settings. Unless it is on,
+        // let every link behave normally.
+        if (!keepSameUrl()) return;
+        event.preventDefault();
+        openTarget(url.pathname + url.search + url.hash);
       });
 
       closeButton.addEventListener('click', () => hide());
 
       frame.addEventListener('load', () => {
+        let path = '';
+        try {
+          path = frame.contentWindow.location.pathname;
+        } catch {}
+        if (path === '/' || path === '/index.html') {
+          // The framed page sent us back to the launcher. Close instead of
+          // showing a nested copy of the homepage.
+          hide();
+          return;
+        }
         wrap.dataset.loading = '0';
         try {
           frame.contentWindow.focus();
         } catch {}
       });
 
-      window.addEventListener('malt-anura-pref-change', (event) => {
+      window.addEventListener('malt-same-url-change', (event) => {
         if (event.detail?.sameUrl) return;
-        try {
-          sessionStorage.removeItem(OPEN_KEY);
-          sessionStorage.removeItem(COI_KEY);
-        } catch {}
         if (open || preparing) hide();
+        else forgetSession();
       });
 
-      // Reopen after a reload. The session flag is only a convenience; the
+      // Reopen after a reload. The session value is only a convenience; the
       // address bar and history stay untouched the whole time.
       try {
-        if (keepSameUrl() && sessionStorage.getItem(OPEN_KEY) === '1') {
-          openAnura();
+        const target = keepSameUrl() ? sessionTarget() : null;
+        if (target) {
+          openTarget(target);
         } else {
           sessionStorage.removeItem(OPEN_KEY);
         }

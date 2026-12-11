@@ -19,6 +19,26 @@ async function isolationResponse(response) {
 	});
 }
 
+async function embeddedResponse(response) {
+	const headers = new Headers(response.headers);
+	headers.delete("content-encoding");
+	headers.delete("content-length");
+	headers.delete("transfer-encoding");
+	headers.delete("connection");
+	headers.set("cache-control", "no-store");
+	// A cross-origin isolated launcher requires every embedded same-origin
+	// document to opt in. Use credentialless so same-origin apps can still
+	// load no-cors resources (wallpapers) that GitHub Pages cannot label
+	// with CORP. COOP is not needed on a frame; leave it alone.
+	headers.set("cross-origin-embedder-policy", "credentialless");
+	headers.set("cross-origin-resource-policy", "same-origin");
+	return new Response(await response.arrayBuffer(), {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
 // The Anura entry page must be cross-origin isolated for apps that use
 // SharedArrayBuffer (the marketplace Firefox/WASM app, for example). GitHub
 // Pages cannot send COOP/COEP, so fetch the page from the network on every
@@ -75,6 +95,72 @@ workbox.routing.registerRoute(
 				},
 			);
 		}
+	},
+	"GET",
+);
+
+// The launcher opens same-origin links in an iframe on a cross-origin
+// isolated page. Chrome blocks such a frame unless the framed document sends
+// COEP, so add just that header for embedded navigations. Standalone visits
+// keep their existing headers and behavior.
+workbox.routing.registerRoute(
+	({ url, request }) =>
+		url.origin === self.location.origin &&
+		request.mode === "navigate" &&
+		(request.destination === "iframe" ||
+			request.headers.get("sec-fetch-dest") === "iframe"),
+	async ({ request }) => {
+		try {
+			const response = await fetch(request, { cache: "no-store" });
+			return await embeddedResponse(response);
+		} catch (e) {
+			console.debug("ANURA-SW: could not fetch embedded page", e);
+			return new Response(
+				"<!doctype html><meta charset=utf-8><title>Malt</title><p>This app is offline. Reconnect and reload.</p>",
+				{
+					status: 503,
+					headers: {
+						"content-type": "text/html; charset=utf-8",
+						"cross-origin-embedder-policy": "require-corp",
+						"cache-control": "no-store",
+					},
+				},
+			);
+		}
+	},
+	"GET",
+);
+
+// unkernel is excluded from the cache route, but its module worker still
+// runs under the launcher's COEP. Label its non-navigation responses so the
+// worker script is allowed to load. The vm/ preview URLs have their own
+// worker and must keep going through it.
+workbox.routing.registerRoute(
+	({ url, request }) =>
+		url.origin === self.location.origin &&
+		url.pathname.startsWith("/unkernel/") &&
+		!url.pathname.startsWith("/unkernel/vm/") &&
+		request.mode !== "navigate",
+	async ({ request }) => {
+		const response = await fetch(request);
+		const headers = new Headers(response.headers);
+		// The body has already been decoded, so these would be wrong.
+		headers.delete("content-encoding");
+		headers.delete("content-length");
+		headers.delete("transfer-encoding");
+		headers.delete("connection");
+		// Worker script loads are COEP-checked even in a credentialless frame.
+		// CORP alone was not enough in Chromium, so opt the response in fully.
+		headers.set("cross-origin-embedder-policy", "require-corp");
+		headers.set("cross-origin-resource-policy", "same-origin");
+		headers.set("access-control-allow-origin", "*");
+		// Keep range responses partial so the distro images stream instead of
+		// being buffered whole in the worker.
+		return new Response(response.body, {
+			status: response.status,
+			statusText: response.statusText,
+			headers,
+		});
 	},
 	"GET",
 );

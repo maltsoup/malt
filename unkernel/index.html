@@ -29,6 +29,29 @@
 <link rel="alternate" type="text/markdown" href="/unkernel/llms.txt" title="llms.txt">
 <style>html[data-auth-gate] body { visibility: hidden; }</style>
 <script>
+  // Malt: the launcher's service worker adds the COOP/COEP headers this app
+  // needs to be cross-origin isolated. The app unregisters any worker whose
+  // scope is "/" while booting, which would remove those headers mid-boot and
+  // block its module worker. Keep the launcher's worker; other root workers
+  // (for example an old COI shim) can still be unregistered.
+  (() => {
+    if (!('serviceWorker' in navigator)) return;
+    const keep = /\/anura-sw\.js(?:[?#]|$)/;
+    const unregister = ServiceWorkerRegistration.prototype.unregister;
+    ServiceWorkerRegistration.prototype.unregister = function () {
+      const worker = this.active || this.waiting || this.installing;
+      if (
+        new URL(this.scope).pathname === '/' &&
+        worker &&
+        keep.test(worker.scriptURL)
+      ) {
+        return Promise.resolve(false);
+      }
+      return unregister.apply(this, arguments);
+    };
+  })();
+</script>
+<script>
   // One-time cleanup for the short-lived /unkernel/ COI worker. Without this,
   // browsers that loaded it would keep the registration after the file is gone.
   (() => {
