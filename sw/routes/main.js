@@ -1,5 +1,50 @@
 /* global workbox, bootStrapFSReady, idbKeyval, cacheenabled, opfs, filerfs, opfssh, filersh, serveFile, corsheaders */
 
+// The Anura entry page must be cross-origin isolated for apps that use
+// SharedArrayBuffer (the marketplace Firefox/WASM app, for example). GitHub
+// Pages cannot send COOP/COEP, so fetch the page from the network on every
+// navigation and add the headers in the worker. Keeping this network-first
+// also means the login gate in the HTML is never served from a stale cache.
+workbox.routing.registerRoute(
+	({ url, request }) =>
+		url.origin === self.location.origin &&
+		request.mode === "navigate" &&
+		(url.pathname === "/anura" ||
+			url.pathname === "/anura/" ||
+			url.pathname === "/anura/index.html"),
+	async ({ request }) => {
+		try {
+			const response = await fetch(request, { cache: "no-store" });
+			const headers = new Headers(response.headers);
+			// The body has already been decoded by fetch, so these would be
+			// wrong (and can break the synthetic response).
+			headers.delete("content-encoding");
+			headers.delete("content-length");
+			headers.delete("transfer-encoding");
+			headers.delete("connection");
+			headers.set("cache-control", "no-store");
+			for (const [name, value] of Object.entries(corsheaders)) {
+				headers.set(name, value);
+			}
+			return new Response(await response.arrayBuffer(), {
+				status: response.status,
+				statusText: response.statusText,
+				headers,
+			});
+		} catch (e) {
+			console.debug("ANURA-SW: could not fetch Anura entry", e);
+			return new Response(offlineError(), {
+				status: 503,
+				headers: {
+					"content-type": "text/html; charset=utf-8",
+					...corsheaders,
+				},
+			});
+		}
+	},
+	"GET",
+);
+
 workbox.routing.registerRoute(
 	({ url }) =>
 		url.origin === self.location.origin &&

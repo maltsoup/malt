@@ -22,6 +22,44 @@
 				}, 12000);
 			})();
 		</script>
+		<script>
+			// The service worker adds COOP/COEP to this entry page. A page cannot
+			// become cross-origin isolated without a fresh navigation, so reload
+			// once when a new worker takes control. The attempt counter prevents
+			// a reload loop if isolation cannot be enabled.
+			(() => {
+				if (!('serviceWorker' in navigator)) return;
+				const key = 'anura-coi-reload';
+				const maxAttempts = 2;
+				const clear = () => {
+					try {
+						sessionStorage.removeItem(key);
+					} catch {}
+				};
+				if (window.crossOriginIsolated) clear();
+				navigator.serviceWorker.addEventListener('controllerchange', () => {
+					if (window.crossOriginIsolated) {
+						clear();
+						return;
+					}
+					let attempts = 0;
+					try {
+						attempts = Number(sessionStorage.getItem(key) || 0) || 0;
+					} catch {}
+					if (attempts >= maxAttempts) return;
+					try {
+						sessionStorage.setItem(key, String(attempts + 1));
+					} catch {}
+					location.reload();
+				});
+				// Boot.js also checks for updates, but it may itself be an older
+				// cached copy. Ask explicitly so this fix is picked up on the
+				// first visit after deployment.
+				navigator.serviceWorker.ready
+					.then((registration) => registration.update())
+					.catch(() => {});
+			})();
+		</script>
 		<script defer src="/vendor/supabase.js?v=2.120.0"></script>
 		<script defer src="/auth-client.js?v=1"></script>
 		<script defer src="/gate.js?v=1"></script>
