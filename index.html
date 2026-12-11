@@ -43,7 +43,7 @@
       <span class="app-card-sub">webOS with Linux emulation</span>
     </a>
 
-    <a class="app-card" href="https://gd-webport.pages.dev/" data-auth-only target="_blank" rel="noopener noreferrer">
+    <a class="app-card" href="https://gd-webport.pages.dev/" data-auth-only data-open-in-app>
       <span class="app-card-title">Geometry Dash</span>
       <span class="app-card-sub">browser webport</span>
     </a>
@@ -396,10 +396,19 @@
           if (!value) return null;
           if (value === '1') return '/anura/';
           const url = new URL(value, location.origin);
-          if (url.origin !== location.origin) return null;
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+          if (url.origin !== location.origin) return url.href;
           return url.pathname + url.search + url.hash;
         } catch {
           return null;
+        }
+      }
+
+      function isExternalTarget(target) {
+        try {
+          return new URL(target, location.href).origin !== location.origin;
+        } catch {
+          return false;
         }
       }
 
@@ -463,7 +472,9 @@
       }
 
       function openTarget(target, restored = false) {
-        if (!window.crossOriginIsolated) {
+        // External apps are already served from their own origin; they do not
+        // need the COOP/COEP reload that same-origin apps use for SAB.
+        if (!isExternalTarget(target) && !window.crossOriginIsolated) {
           prepareIsolation(target);
           return;
         }
@@ -537,17 +548,24 @@
         } catch {
           return;
         }
-        if (url.origin !== location.origin) return;
+        const inApp = link.hasAttribute('data-open-in-app');
+        if (url.origin !== location.origin && !inApp) return;
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
         // Hash links stay in-page; they are not a jump to another document.
-        if (url.pathname === location.pathname && url.search === location.search) {
+        if (url.origin === location.origin &&
+            url.pathname === location.pathname && url.search === location.search) {
           return;
         }
         // The same-URL launcher is opt-in from Settings. The fake error needs
-        // the layer too, so it implies the same-URL behavior.
-        if (!keepSameUrl() && !fakeEnabled()) return;
+        // the layer too, so it implies the same-URL behavior. Games marked
+        // with data-open-in-app always stay in the layer.
+        if (!inApp && !keepSameUrl() && !fakeEnabled()) return;
         event.preventDefault();
-        openTarget(url.pathname + url.search + url.hash);
+        if (url.origin === location.origin) {
+          openTarget(url.pathname + url.search + url.hash);
+        } else {
+          openTarget(url.href);
+        }
       });
 
       closeButton.addEventListener('click', () => hide());
@@ -573,6 +591,13 @@
         }
       });
 
+      // External apps are kept in the layer even when both overlay settings
+      // are off, so turning those settings off must not close the game.
+      function externalOpen() {
+        const target = sessionTarget();
+        return !!target && isExternalTarget(target);
+      }
+
       window.addEventListener('message', (event) => {
         if (event.origin !== location.origin) return;
         if (event.source !== fakeFrame.contentWindow) return;
@@ -585,7 +610,7 @@
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
-        if (event.detail?.sameUrl || fakeEnabled()) return;
+        if (event.detail?.sameUrl || fakeEnabled() || externalOpen()) return;
         if (open || preparing) hide();
         else forgetSession();
       });
@@ -641,9 +666,8 @@
       // address bar and history stay untouched the whole time.
       try {
         fakeEnabledState = fakePrefs().enabled;
-        const target =
-          keepSameUrl() || fakeEnabled() ? sessionTarget() : null;
-        if (target) {
+        const target = sessionTarget();
+        if (target && (isExternalTarget(target) || keepSameUrl() || fakeEnabled())) {
           openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);

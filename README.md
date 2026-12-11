@@ -108,7 +108,8 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS** and
-**Files**. External links (such as **Geometry Dash**), downloads, and
+**Files**. The **Geometry Dash** card also uses the layer even though the
+game is cross-origin. Other external links, downloads, and
 Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
@@ -136,12 +137,12 @@ the app's own files are unchanged.
 ## Geometry Dash
 
 The **Geometry Dash** card opens the browser webport at
-<https://gd-webport.pages.dev/> in a new tab. It is hosted separately from
-Malt; the source is
+<https://gd-webport.pages.dev/> inside Malt's full-screen app layer instead
+of a separate tab. The game is cross-origin and loads its own files from
+its CDN, so it skips the COOP/COEP reload used by same-origin apps; the
+launcher URL stays put and **← Malt** returns to the homepage. When the
+fake error cover is on, it covers the game too. The source is
 [Ale7208/Geometry-Dash-Webport](https://github.com/Ale7208/Geometry-Dash-Webport).
-The game is cross-origin, so **Keep same URL** and the fake error cover do
-not apply to it — the card leaves the launcher in place and opens the game
-in another tab.
 
 ## AnuraOS
 
