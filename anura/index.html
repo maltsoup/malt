@@ -36,10 +36,34 @@
 						sessionStorage.removeItem(key);
 					} catch {}
 				};
-				if (window.crossOriginIsolated) clear();
+				if (window.crossOriginIsolated) {
+					clear();
+					// This page was loaded by the current worker with the new
+					// code, so a later update may deserve another reload.
+					try {
+						sessionStorage.removeItem('anura-sw-reload');
+					} catch {}
+				}
+				const initialController = navigator.serviceWorker.controller;
 				navigator.serviceWorker.addEventListener('controllerchange', () => {
 					if (window.crossOriginIsolated) {
 						clear();
+						// A worker that took over after this page loaded still
+						// has the previous build's page scripts (window manager,
+						// app launcher) in memory. Reload once so those come
+						// from the new build too.
+						if (navigator.serviceWorker.controller === initialController) {
+							return;
+						}
+						let swapped = false;
+						try {
+							swapped = sessionStorage.getItem('anura-sw-reload') === '1';
+						} catch {}
+						if (swapped) return;
+						try {
+							sessionStorage.setItem('anura-sw-reload', '1');
+						} catch {}
+						location.reload();
 						return;
 					}
 					let attempts = 0;
@@ -164,7 +188,7 @@
 		<script type="text/javascript" src="/lib/coreapps/App.js"></script>
 		<script type="text/javascript" src="/lib/coreapps/ShortcutApp.js"></script>
 		<script type="text/javascript" src="/lib/coreapps/GenericApp.js"></script>
-		<script type="text/javascript" src="/lib/coreapps/ExternalApp.js"></script>
+		<script type="text/javascript" src="/lib/coreapps/ExternalApp.js?v=6"></script>
 
 		<script type="text/javascript" src="/lib/coreapps/ExploreApp.js"></script>
 		<script type="text/javascript" src="/lib/coreapps/RecoveryApp.js"></script>
@@ -182,7 +206,7 @@
 		<script type="text/javascript" src="/lib/coreapps/XAppStub.js"></script>
 		<script type="text/javascript" src="/lib/coreapps/XFrogApp.js"></script>
 		<!-- desktop things -->
-		<script type="text/javascript" src="/lib/AliceWM.js?v=2"></script>
+		<script type="text/javascript" src="/lib/AliceWM.js?v=4"></script>
 		<script type="text/javascript" src="/lib/Taskbar.js"></script>
 		<script type="text/javascript" src="/lib/Launcher.js"></script>
 		<script type="text/javascript" src="/lib/QuickSettings.js"></script>

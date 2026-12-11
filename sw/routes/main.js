@@ -52,7 +52,9 @@ workbox.routing.registerRoute(
 		// Keep the window manager and base styles fresh. They are small, and a
 		// cached copy otherwise keeps old resize/teardown behavior forever when
 		// offline support is enabled.
-		!/\/(?:bundle\.css|lib\/AliceWM\.js)$/.test(url.pathname) &&
+		!/\/(?:bundle\.css|lib\/AliceWM\.js|lib\/coreapps\/ExternalApp\.js)$/.test(
+			url.pathname,
+		) &&
 		!/^\/(?:$|index\.html$|anura(?:\/|$)|unkernel\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),

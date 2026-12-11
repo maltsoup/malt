@@ -28,12 +28,12 @@ workbox.core.clientsClaim();
 
 importScripts("/sw/consts.js", "/sw/messages.js", "/sw/fs.js");
 importScripts(
-	"/sw/routes/fs.js?v=3",
+	"/sw/routes/fs.js?v=6",
 	"/sw/routes/display.js?v=5",
 	"/sw/routes/dav.js?v=5",
 	"/sw/routes/filepicker.js",
 	"/sw/routes/proxy.js",
-	"/sw/routes/main.js?v=8",
+	"/sw/routes/main.js?v=9",
 );
 
 // A new worker must not keep serving the previous build's files from Filer's

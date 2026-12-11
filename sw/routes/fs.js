@@ -6,8 +6,9 @@
  * service is unavailable). Append a small adapter to the app bundle when it
  * is served. It captures the Gecko instance, restores the last tab list from
  * localStorage, and reorders tabs with gBrowser.moveTabTo() on mouse drag.
- * It also periodically flushes Gecko's localStorage to the persistent OPFS
- * profile, since this WASM build never receives a graceful Firefox shutdown.
+ * It also saves user prefs explicitly and keeps the Gecko instance alive for
+ * a few seconds after the app window closes, because this build uses LSNG,
+ * which flushes localStorage to the OPFS profile five seconds after a write.
  */
 function maltFirefoxPatch() {
 	if (globalThis.__maltFirefoxPatch) return;
@@ -27,7 +28,6 @@ function maltFirefoxPatch() {
 
 	const STORAGE_KEY = "malt-firefox-tabs-v1";
 	const SAVE_INTERVAL = 1000;
-	const SITE_FLUSH_INTERVAL = 2000;
 	const RESTORE_DELAY = 3000;
 
 	let lastTabs = null;
@@ -39,6 +39,17 @@ function maltFirefoxPatch() {
 			let url = t.linkedBrowser?.currentURI?.spec || "";
 			if (!url || url === "about:blank" || url.startsWith("about:newtab")) {
 				url = t.getAttribute("malt-last-url") || "";
+				if (!url) {
+					const label = String(t.label || "");
+					// A tab that is still loading can label itself with the
+					// domain before its URL commits.
+					if (/^[a-z0-9.-]+\\.[a-z]{2,}(?::\\d+)?(?:\\/.*)?$/i.test(label)) {
+						url = "https://" + label;
+					}
+				}
+				if (url) {
+					try { t.setAttribute("malt-last-url", url); } catch (e) {}
+				}
 			} else {
 				try { t.setAttribute("malt-last-url", url); } catch (e) {}
 			}
@@ -50,10 +61,10 @@ function maltFirefoxPatch() {
 			};
 		}))`;
 
-	function saveTabs(instance) {
-		if (instance.__maltSaveReady === false) return;
+	function saveTabs(instance, force) {
+		if (!force && instance.__maltSaveReady === false) return Promise.resolve();
 		try {
-			instance.evalChrome(tabSnapshot).then((json) => {
+			return instance.evalChrome(tabSnapshot).then((json) => {
 				if (!json) return;
 				let tabs;
 				try {
@@ -76,26 +87,117 @@ function maltFirefoxPatch() {
 					localStorage.setItem(STORAGE_KEY, serialized);
 				} catch {}
 			}).catch(() => {});
-		} catch {}
+		} catch {
+			return Promise.resolve();
+		}
 	}
 
-	// The WASM build never gets a graceful Firefox shutdown when the app
-	// window or host tab is closed, so localStorage writes can stay in memory.
-	// Firefox ships this test-only observer, which flushes every open
-	// localStorage database to the profile on disk.
-	function flushSiteData(instance) {
-		try {
-			instance.evalChrome(`(() => {
+	// Firefox normally reads prefs.js during profile startup, but the OPFS
+	// profile is still mounting at that point in this WASM build, so the file
+	// is silently skipped. Re-read it once the pref service is up, and save
+	// user prefs shortly after changes instead of rewriting the file forever
+	// (the build's dirty flag never clears).
+	function initPrefs(instance) {
+		const script = `(() => {
+			try {
+				if (typeof Services === "undefined" || !Services.prefs || !Services.dirsvc)
+					return "not-ready";
+				if (window.__maltPrefsInit) return "ready";
+				window.__maltPrefsInit = true;
+				const prefsFile = () => {
+					const file = Services.dirsvc.get("ProfD", Ci.nsIFile).clone();
+					file.append("prefs.js");
+					return file;
+				};
 				try {
-					if (typeof Services === "undefined" || !Services.obs) return "not-ready";
-					Services.obs.notifyObservers(null, "domstorage-test-flush-force");
-					return "flushed";
+					const file = prefsFile();
+					if (file.exists() && typeof Services.prefs.readUserPrefsFromFile === "function") {
+						Services.prefs.readUserPrefsFromFile(file);
+					}
+				} catch (e) {}
+				window.__maltSavePrefsNow = () => {
+					try {
+						Services.prefs.savePrefFile(prefsFile());
+						return "saved";
+					} catch (e) {
+						return "error";
+					}
+				};
+				try {
+					let timer = null;
+					Services.prefs.addObserver("", {
+						observe: () => {
+							if (timer) return;
+							timer = setTimeout(() => {
+								timer = null;
+								window.__maltSavePrefsNow();
+							}, 1500);
+						}
+					});
+				} catch (e) {}
+				// Persist prefs the app set before the observer was installed.
+				setTimeout(() => window.__maltSavePrefsNow(), 5000);
+				return "ready";
+			} catch (e) {
+				return "error";
+			}
+		})()`;
+		runChromeWithRetry(instance, script, (result) => {
+			if (result === "not-ready") return false;
+			return true;
+		}, 30);
+	}
+
+	function savePrefs(instance) {
+		try {
+			return instance.evalChrome(`(() => {
+				try {
+					if (typeof window.__maltSavePrefsNow === "function")
+						return window.__maltSavePrefsNow();
+					if (typeof Services === "undefined" || !Services.prefs) return "not-ready";
+					const file = Services.dirsvc.get("ProfD", Ci.nsIFile).clone();
+					file.append("prefs.js");
+					Services.prefs.savePrefFile(file);
+					return "saved";
 				} catch (e) {
 					return "error";
 				}
 			})()`).catch(() => {});
-		} catch {}
+		} catch {
+			return Promise.resolve();
+		}
 	}
+
+	function muteTabs(instance) {
+		try {
+			return instance.evalChrome(`(() => {
+				try {
+					for (const t of gBrowser.tabs) {
+						try {
+							const b = t.linkedBrowser;
+							if (b && !b.audioMuted) b.audioMuted = true;
+						} catch (e) {}
+					}
+					return "muted";
+				} catch (e) {
+					return "error";
+				}
+			})()`).catch(() => {});
+		} catch {
+			return Promise.resolve();
+		}
+	}
+
+	function shutdown() {
+		const instance = globalThis.__maltGecko;
+		if (!instance) return Promise.resolve();
+		muteTabs(instance);
+		return Promise.allSettled([
+			saveTabs(instance, true),
+			savePrefs(instance),
+		]);
+	}
+	globalThis.__maltFirefoxShutdown = shutdown;
 
 	// evalChrome() can run before browser.xhtml is ready. Keep trying for a
 	// while and let the callback decide whether the result is final.
@@ -268,18 +370,13 @@ function maltFirefoxPatch() {
 		const result = await origLoad.apply(this, args);
 		globalThis.__maltGecko = this;
 		this.__maltSaveReady = false;
+		initPrefs(this);
 		setTimeout(() => {
 			installDrag(this);
 			restoreTabs(this);
 		}, RESTORE_DELAY);
 		if (!this.__maltSaveTimer) {
 			this.__maltSaveTimer = setInterval(() => saveTabs(this), SAVE_INTERVAL);
-		}
-		if (!this.__maltSiteFlushTimer) {
-			this.__maltSiteFlushTimer = setInterval(
-				() => flushSiteData(this),
-				SITE_FLUSH_INTERVAL
-			);
 		}
 		return result;
 	};
@@ -290,18 +387,20 @@ function maltFirefoxPatch() {
 				localStorage.setItem(STORAGE_KEY, JSON.stringify(lastTabs));
 			} catch {}
 		}
-		if (globalThis.__maltGecko) flushSiteData(globalThis.__maltGecko);
+		if (globalThis.__maltGecko) {
+			savePrefs(globalThis.__maltGecko);
+		}
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "hidden" && globalThis.__maltGecko) {
 			saveTabs(globalThis.__maltGecko);
-			flushSiteData(globalThis.__maltGecko);
+			savePrefs(globalThis.__maltGecko);
 		}
 	});
 }
 
 const MALT_FIREFOX_PATCH =
-	"\n/* malt-firefox-patch v2 */\n;(" + maltFirefoxPatch.toString() + ")();\n";
+	"\n/* malt-firefox-patch v5 */\n;(" + maltFirefoxPatch.toString() + ")();\n";
 
 function isMaltFirefoxBundle(path) {
 	const normalized = path.replace(/\/+/g, "/");
@@ -316,7 +415,7 @@ async function maybePatchFirefoxApp(path, response) {
 	} catch {
 		return response;
 	}
-	if (text.includes("malt-firefox-patch v2")) return response;
+	if (text.includes("malt-firefox-patch v5")) return response;
 	const headers = new Headers(response.headers);
 	headers.set("content-type", "text/javascript; charset=utf-8");
 	headers.set("cache-control", "no-store");
