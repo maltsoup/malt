@@ -28,6 +28,7 @@ function maltFirefoxPatch() {
 	const RESTORE_DELAY = 3000;
 
 	let lastTabs = null;
+	let lastSavedJson = null;
 
 	const tabSnapshot = `JSON.stringify([...gBrowser.tabContainer.allTabs]
 		.filter(t => !t.closing && !t.hidden)
@@ -64,9 +65,12 @@ function maltFirefoxPatch() {
 						!t.url.startsWith("about:newtab")
 				);
 				if (!tabs.length) return;
+				const serialized = JSON.stringify(tabs);
+				if (serialized === lastSavedJson) return;
+				lastSavedJson = serialized;
 				lastTabs = tabs;
 				try {
-					localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
+					localStorage.setItem(STORAGE_KEY, serialized);
 				} catch {}
 			}).catch(() => {});
 		} catch {}
