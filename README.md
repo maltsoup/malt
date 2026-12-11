@@ -88,9 +88,30 @@ pnpm -C web build
 Then copy `web/.output/public/` to `unkernel/`, drop the `.br`, `.gz`, and
 `.zst` siblings (GitHub Pages compresses on its own), and add the build's
 `index.html` shell. The browser needs WebAssembly JSPI (Chrome/Edge 137+,
-Firefox 153+, Safari 27+). GitHub Pages cannot send COOP/COEP, so the page
-is not cross-origin isolated and runs unkernel without SharedArrayBuffer;
-the kernel still boots normally on one CPU.
+Firefox 153+, Safari 27+).
+
+GitHub Pages cannot send COOP/COEP, so `unkernel/coi-serviceworker.min.js`
+adds them from a service worker scoped to `/unkernel/`. The page is then
+cross-origin isolated and can use SharedArrayBuffer, run the kernel in a
+worker, and boot on more than one CPU (up to 4 on a desktop; 2 in Firefox
+or on a 4-thread machine). The worker keeps the desktop responsive while a
+guest is busy, and Firefox inside the VM gets a second CPU. Without the
+service worker the kernel still boots normally on one CPU.
+
+The unkernel build also has one local patch in
+`assets/keys-D09ksLmW.js`: the automatic guest-memory size is 1024 MiB on
+a 4 GB desktop (instead of 512 MiB) and on a low-core device that does not
+report `deviceMemory` (Firefox on a 4 GB Chromebook, instead of 2048 MiB).
+A 512 MiB Debian guest is too small for Firefox ESR, while a 2 GiB guest
+on a 4 GB machine makes the host swap. Mobile stays at 512 MiB, and the
+kernel's memory fallback list still drops to 512/384/... MiB if a 1 GiB
+allocation fails.
+
+Firefox inside the VM is still emulated: every guest instruction (including
+the JavaScript JIT's output) is translated by kwemu. It is usable for light
+pages on a fast machine, not a replacement for the host browser. On a 4 GB
+school Chromebook, use the host browser, or a text browser such as `w3m` in
+the guest, for anything heavy.
 
 ## AnuraOS
 
