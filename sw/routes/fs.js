@@ -6,6 +6,8 @@
  * service is unavailable). Append a small adapter to the app bundle when it
  * is served. It captures the Gecko instance, restores the last tab list from
  * localStorage, and reorders tabs with gBrowser.moveTabTo() on mouse drag.
+ * It also periodically flushes Gecko's localStorage to the persistent OPFS
+ * profile, since this WASM build never receives a graceful Firefox shutdown.
  */
 function maltFirefoxPatch() {
 	if (globalThis.__maltFirefoxPatch) return;
@@ -25,6 +27,7 @@ function maltFirefoxPatch() {
 
 	const STORAGE_KEY = "malt-firefox-tabs-v1";
 	const SAVE_INTERVAL = 1000;
+	const SITE_FLUSH_INTERVAL = 2000;
 	const RESTORE_DELAY = 3000;
 
 	let lastTabs = null;
@@ -73,6 +76,24 @@ function maltFirefoxPatch() {
 					localStorage.setItem(STORAGE_KEY, serialized);
 				} catch {}
 			}).catch(() => {});
+		} catch {}
+	}
+
+	// The WASM build never gets a graceful Firefox shutdown when the app
+	// window or host tab is closed, so localStorage writes can stay in memory.
+	// Firefox ships this test-only observer, which flushes every open
+	// localStorage database to the profile on disk.
+	function flushSiteData(instance) {
+		try {
+			instance.evalChrome(`(() => {
+				try {
+					if (typeof Services === "undefined" || !Services.obs) return "not-ready";
+					Services.obs.notifyObservers(null, "domstorage-test-flush-force");
+					return "flushed";
+				} catch (e) {
+					return "error";
+				}
+			})()`).catch(() => {});
 		} catch {}
 	}
 
@@ -254,6 +275,12 @@ function maltFirefoxPatch() {
 		if (!this.__maltSaveTimer) {
 			this.__maltSaveTimer = setInterval(() => saveTabs(this), SAVE_INTERVAL);
 		}
+		if (!this.__maltSiteFlushTimer) {
+			this.__maltSiteFlushTimer = setInterval(
+				() => flushSiteData(this),
+				SITE_FLUSH_INTERVAL
+			);
+		}
 		return result;
 	};
 
@@ -263,16 +290,18 @@ function maltFirefoxPatch() {
 				localStorage.setItem(STORAGE_KEY, JSON.stringify(lastTabs));
 			} catch {}
 		}
+		if (globalThis.__maltGecko) flushSiteData(globalThis.__maltGecko);
 	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "hidden" && globalThis.__maltGecko) {
 			saveTabs(globalThis.__maltGecko);
+			flushSiteData(globalThis.__maltGecko);
 		}
 	});
 }
 
 const MALT_FIREFOX_PATCH =
-	"\n/* malt-firefox-patch v1 */\n;(" + maltFirefoxPatch.toString() + ")();\n";
+	"\n/* malt-firefox-patch v2 */\n;(" + maltFirefoxPatch.toString() + ")();\n";
 
 function isMaltFirefoxBundle(path) {
 	const normalized = path.replace(/\/+/g, "/");
@@ -287,7 +316,7 @@ async function maybePatchFirefoxApp(path, response) {
 	} catch {
 		return response;
 	}
-	if (text.includes("malt-firefox-patch v1")) return response;
+	if (text.includes("malt-firefox-patch v2")) return response;
 	const headers = new Headers(response.headers);
 	headers.set("content-type", "text/javascript; charset=utf-8");
 	headers.set("cache-control", "no-store");
