@@ -116,7 +116,10 @@
       const read = () => {
         try {
           const current = localStorage.getItem(KEY);
-          if (current !== null) return current === '1';
+          if (current !== null) {
+            localStorage.removeItem(OLD_KEY);
+            return current === '1';
+          }
           if (localStorage.getItem(OLD_KEY) === '1') {
             localStorage.setItem(KEY, '1');
             localStorage.removeItem(OLD_KEY);
@@ -170,7 +173,10 @@
       function keepSameUrl() {
         try {
           const current = localStorage.getItem(SAME_URL_KEY);
-          if (current !== null) return current === '1';
+          if (current !== null) {
+            localStorage.removeItem(OLD_SAME_URL_KEY);
+            return current === '1';
+          }
           if (localStorage.getItem(OLD_SAME_URL_KEY) === '1') {
             localStorage.setItem(SAME_URL_KEY, '1');
             localStorage.removeItem(OLD_SAME_URL_KEY);
