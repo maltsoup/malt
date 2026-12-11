@@ -1,8 +1,8 @@
 # Malt
 
 A minimal private launcher: a flat dark background, centered “coming soon”
-text when signed out, app cards for unkernel, AnuraOS and Files when signed in,
-and a white login button in the top-right corner.
+text when signed out, app cards for unkernel, AnuraOS, Geometry Dash and Files
+when signed in, and a white login button in the top-right corner.
 
 ## Files
 
@@ -47,8 +47,8 @@ shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
 
 The signed-out homepage shows only “coming soon” and the login button. Once
-signed in, the unkernel, AnuraOS and Files cards appear and “coming soon”
-disappears. The login state is shared across the origin through Supabase's
+signed in, the unkernel, AnuraOS, Geometry Dash and Files cards appear and
+“coming soon” disappears. The login state is shared across the origin through Supabase's
 `localStorage` session.
 
 `/unkernel/`, `/anura/`, `/files.html` and `/browser/` reject a direct visit
@@ -108,9 +108,10 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS** and
-**Files**. External links, downloads, and Ctrl/Cmd/middle-click keep their
-normal browser behavior. The **← Malt** button in the top-right closes the
-layer. The first launch may reload once while the service worker adds
+**Files**. External links (such as **Geometry Dash**), downloads, and
+Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
+button in the top-right closes the layer. The first launch may reload once
+while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When
 the setting is off, every link navigates normally.
 
@@ -131,6 +132,16 @@ static HTML and loads no third-party resources. Its **Reload** button reloads
 the launcher and restores the open app. This is a visual disguise, not a
 security boundary, and it only covers an app — the signed-in homepage and
 the app's own files are unchanged.
+
+## Geometry Dash
+
+The **Geometry Dash** card opens the browser webport at
+<https://gd-webport.pages.dev/> in a new tab. It is hosted separately from
+Malt; the source is
+[Ale7208/Geometry-Dash-Webport](https://github.com/Ale7208/Geometry-Dash-Webport).
+The game is cross-origin, so **Keep same URL** and the fake error cover do
+not apply to it — the card leaves the launcher in place and opens the game
+in another tab.
 
 ## AnuraOS
 
