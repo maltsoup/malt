@@ -148,6 +148,18 @@ body.platform-tablet .aliceWMwin .title {
 	color-scheme: normal; /* quirk to preserve frame bg */
 }
 
+/*
+ * Embedded apps such as Firefox/WASM reflow their whole viewport whenever the
+ * iframe is resized. Keep them out of layout and paint while the window is
+ * being sized, then let them update once when the size is final.
+ */
+.aliceWMwin.resizing .content,
+.aliceWMwin.maxtransition .content,
+.aliceWMwin.remaxtransitionx .content,
+.aliceWMwin.remaxtransitiony .content {
+	content-visibility: hidden;
+}
+
 .aliceWMwin .title:hover {
 	cursor: move;
 }

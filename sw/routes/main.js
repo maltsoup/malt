@@ -49,6 +49,10 @@ workbox.routing.registerRoute(
 	({ url }) =>
 		url.origin === self.location.origin &&
 		!/(\/config\.json|\/MILESTONE|\/COMMIT|\/x86images\/)/.test(url.href) &&
+		// Keep the window manager and base styles fresh. They are small, and a
+		// cached copy otherwise keeps old resize/teardown behavior forever when
+		// offline support is enabled.
+		!/\/(?:bundle\.css|lib\/AliceWM\.js)$/.test(url.pathname) &&
 		!/^\/(?:$|index\.html$|anura(?:\/|$)|unkernel\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),
