@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script>
     // Pick the likely state before first paint so the page does not jump once
     // Supabase finishes checking the stored session.
@@ -89,6 +89,25 @@
         </span>
         <input class="settings-toggle" type="checkbox" data-setting-same-url>
       </label>
+      <div class="settings-divider" aria-hidden="true"></div>
+      <label class="settings-row">
+        <span class="settings-copy">
+          <span class="settings-label">Fake NAME NOT RESOLVED</span>
+          <span class="settings-hint">Open apps over this page behind a fake DNS error. Double-tap Ctrl to show the app.</span>
+        </span>
+        <input class="settings-toggle" type="checkbox" data-setting-fake-error>
+      </label>
+      <label class="settings-row settings-row-choice" data-fake-timing-row hidden>
+        <span class="settings-copy">
+          <span class="settings-label">Show it again</span>
+          <span class="settings-hint">After you reveal the app.</span>
+        </span>
+        <select class="settings-select" data-setting-fake-trigger>
+          <option value="tab">On tab change</option>
+          <option value="reload">On reload</option>
+          <option value="both">Both</option>
+        </select>
+      </label>
       <button class="settings-done" type="submit">Done</button>
     </form>
   </dialog>
@@ -102,6 +121,14 @@
     ></iframe>
     <div class="app-frame-loading">Starting&hellip;</div>
     <button class="app-frame-close" type="button" id="app-close" title="Back to Malt" aria-label="Close app">&larr; Malt</button>
+    <iframe
+      class="fake-frame"
+      id="fake-frame"
+      title="This site can’t be reached"
+      src="fake-error.html?v=1"
+      aria-hidden="true"
+      hidden
+    ></iframe>
   </div>
 
   <script>
@@ -109,10 +136,15 @@
       const button = document.querySelector('[data-settings-open]');
       const dialog = document.getElementById('settings-dialog');
       const toggle = document.querySelector('[data-setting-same-url]');
+      const fakeToggle = document.querySelector('[data-setting-fake-error]');
+      const fakeTrigger = document.querySelector('[data-setting-fake-trigger]');
+      const fakeRow = document.querySelector('[data-fake-timing-row]');
       if (!button || !dialog || !toggle) return;
 
       const KEY = 'malt-keep-same-url';
       const OLD_KEY = 'malt-keep-anura-url';
+      const FAKE_KEY = 'malt-fake-error';
+      const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
       const read = () => {
         try {
           const current = localStorage.getItem(KEY);
@@ -132,7 +164,29 @@
         }
       };
 
+      const readFake = () => {
+        try {
+          const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
+          return {
+            enabled: localStorage.getItem(FAKE_KEY) === '1',
+            trigger: trigger === 'tab' || trigger === 'reload' ? trigger : 'both',
+          };
+        } catch {
+          return { enabled: false, trigger: 'both' };
+        }
+      };
+
+      const syncFakeRow = () => {
+        if (fakeRow) fakeRow.hidden = !fakeToggle?.checked;
+      };
+
       toggle.checked = read();
+      if (fakeToggle) {
+        const fake = readFake();
+        fakeToggle.checked = fake.enabled;
+        if (fakeTrigger) fakeTrigger.value = fake.trigger;
+      }
+      syncFakeRow();
 
       toggle.addEventListener('change', () => {
         const sameUrl = toggle.checked;
@@ -145,8 +199,36 @@
         );
       });
 
+      const saveFake = () => {
+        if (!fakeToggle) return;
+        const trigger =
+          fakeTrigger?.value === 'tab' || fakeTrigger?.value === 'reload'
+            ? fakeTrigger.value
+            : 'both';
+        try {
+          if (fakeToggle.checked) localStorage.setItem(FAKE_KEY, '1');
+          else localStorage.removeItem(FAKE_KEY);
+          localStorage.setItem(FAKE_TRIGGER_KEY, trigger);
+        } catch {}
+        syncFakeRow();
+        window.dispatchEvent(
+          new CustomEvent('malt-fake-error-change', {
+            detail: { enabled: fakeToggle.checked, trigger },
+          }),
+        );
+      };
+
+      fakeToggle?.addEventListener('change', saveFake);
+      fakeTrigger?.addEventListener('change', saveFake);
+
       button.addEventListener('click', () => {
         toggle.checked = read();
+        if (fakeToggle) {
+          const fake = readFake();
+          fakeToggle.checked = fake.enabled;
+          if (fakeTrigger) fakeTrigger.value = fake.trigger;
+          syncFakeRow();
+        }
         if (!dialog.open) dialog.showModal();
       });
 
@@ -161,14 +243,22 @@
       const wrap = document.getElementById('app-frame-wrap');
       const frame = document.getElementById('app-frame');
       const closeButton = document.getElementById('app-close');
-      if (!wrap || !frame || !closeButton) return;
+      const fakeFrame = document.getElementById('fake-frame');
+      if (!wrap || !frame || !closeButton || !fakeFrame) return;
 
       const OPEN_KEY = 'malt-open-app';
       const COI_KEY = 'malt-home-coi-attempt';
       const SAME_URL_KEY = 'malt-keep-same-url';
       const OLD_SAME_URL_KEY = 'malt-keep-anura-url';
+      const FAKE_KEY = 'malt-fake-error';
+      const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
+      const FAKE_REVEALED_KEY = 'malt-fake-revealed';
       let open = false;
       let preparing = false;
+      const originalTitle = document.title;
+      let fakeShown = false;
+      let fakeEnabledState = false;
+      let pageHidden = document.hidden;
 
       function keepSameUrl() {
         try {
@@ -187,6 +277,96 @@
         } catch {
           return false;
         }
+      }
+
+      function fakePrefs() {
+        try {
+          const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
+          return {
+            enabled: localStorage.getItem(FAKE_KEY) === '1',
+            trigger: trigger === 'tab' || trigger === 'reload' ? trigger : 'both',
+          };
+        } catch {
+          return { enabled: false, trigger: 'both' };
+        }
+      }
+
+      function fakeEnabled() {
+        return fakePrefs().enabled;
+      }
+
+      function wasRevealed() {
+        try {
+          return sessionStorage.getItem(FAKE_REVEALED_KEY) === '1';
+        } catch {
+          return false;
+        }
+      }
+
+      function clearRevealed() {
+        try {
+          sessionStorage.removeItem(FAKE_REVEALED_KEY);
+        } catch {}
+      }
+
+      function markRevealed() {
+        try {
+          sessionStorage.setItem(FAKE_REVEALED_KEY, '1');
+        } catch {}
+      }
+
+      function focusFake() {
+        try {
+          fakeFrame.contentWindow.focus();
+        } catch {
+          try {
+            fakeFrame.focus();
+          } catch {}
+        }
+      }
+
+      function focusApp() {
+        try {
+          frame.contentWindow.focus();
+        } catch {
+          try {
+            frame.focus();
+          } catch {}
+        }
+      }
+
+      function showFake() {
+        if (fakeShown || !open || !fakeEnabled()) return;
+        fakeShown = true;
+        clearRevealed();
+        fakeFrame.hidden = false;
+        fakeFrame.setAttribute('aria-hidden', 'false');
+        frame.setAttribute('aria-hidden', 'true');
+        closeButton.inert = true;
+        document.title = location.hostname || originalTitle;
+        focusFake();
+      }
+
+      function dismissFake() {
+        fakeShown = false;
+        clearRevealed();
+        fakeFrame.hidden = true;
+        fakeFrame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('aria-hidden', 'false');
+        closeButton.inert = false;
+        document.title = originalTitle;
+      }
+
+      function revealFake() {
+        if (!fakeShown) return;
+        fakeShown = false;
+        markRevealed();
+        fakeFrame.hidden = true;
+        fakeFrame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('aria-hidden', 'false');
+        closeButton.inert = false;
+        document.title = originalTitle;
+        focusApp();
       }
 
       function setBackgroundInert(value) {
@@ -223,7 +403,7 @@
         setBackgroundInert(true);
       }
 
-      function show(target) {
+      function show(target, restored = false) {
         preparing = false;
         open = true;
         wrap.hidden = false;
@@ -238,11 +418,24 @@
           frame.dataset.loaded = target;
           frame.src = target;
         }
+
+        const fake = fakePrefs();
+        fakeEnabledState = fake.enabled;
+        if (!fake.enabled) {
+          dismissFake();
+        } else if (!restored) {
+          showFake();
+        } else if (fake.trigger === 'reload' || fake.trigger === 'both') {
+          showFake();
+        } else if (!wasRevealed()) {
+          showFake();
+        }
       }
 
       function hide() {
         preparing = false;
         open = false;
+        dismissFake();
         wrap.hidden = true;
         wrap.dataset.loading = '1';
         document.body.classList.remove('app-open');
@@ -254,12 +447,12 @@
         }
       }
 
-      function openTarget(target) {
+      function openTarget(target, restored = false) {
         if (!window.crossOriginIsolated) {
           prepareIsolation(target);
           return;
         }
-        show(target);
+        show(target, restored);
       }
 
       function prepareIsolation(target) {
@@ -335,9 +528,9 @@
         if (url.pathname === location.pathname && url.search === location.search) {
           return;
         }
-        // The same-URL launcher is opt-in from Settings. Unless it is on,
-        // let every link behave normally.
-        if (!keepSameUrl()) return;
+        // The same-URL launcher is opt-in from Settings. The fake error needs
+        // the layer too, so it implies the same-URL behavior.
+        if (!keepSameUrl() && !fakeEnabled()) return;
         event.preventDefault();
         openTarget(url.pathname + url.search + url.hash);
       });
@@ -356,25 +549,94 @@
           return;
         }
         wrap.dataset.loading = '0';
-        try {
-          frame.contentWindow.focus();
-        } catch {}
+        if (fakeShown) {
+          focusFake();
+        } else {
+          try {
+            frame.contentWindow.focus();
+          } catch {}
+        }
+      });
+
+      fakeFrame.addEventListener('load', () => {
+        if (fakeShown) focusFake();
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin) return;
+        if (event.source !== fakeFrame.contentWindow) return;
+        const type = event.data && event.data.type;
+        if (type === 'malt-fake-reveal') {
+          revealFake();
+        } else if (type === 'malt-fake-reload') {
+          location.reload();
+        }
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
-        if (event.detail?.sameUrl) return;
+        if (event.detail?.sameUrl || fakeEnabled()) return;
         if (open || preparing) hide();
         else forgetSession();
+      });
+
+      window.addEventListener('malt-fake-error-change', (event) => {
+        const detail = event.detail || fakePrefs();
+        const enabled = !!detail.enabled;
+        const wasEnabled = fakeEnabledState;
+        fakeEnabledState = enabled;
+        if (!enabled) {
+          dismissFake();
+          return;
+        }
+        if (!wasEnabled && open) showFake();
+      });
+
+      // The cover swallows the first Ctrl taps while it has focus, but keep a
+      // fallback for when focus is on the launcher itself.
+      let ctrlTaps = 0;
+      let ctrlTapTimer = 0;
+      document.addEventListener('keydown', (event) => {
+        if (!fakeShown) return;
+        if (event.key === 'Control' && !event.repeat &&
+            !event.altKey && !event.shiftKey && !event.metaKey) {
+          ctrlTaps += 1;
+          clearTimeout(ctrlTapTimer);
+          if (ctrlTaps >= 2) {
+            ctrlTaps = 0;
+            revealFake();
+          } else {
+            ctrlTapTimer = setTimeout(() => {
+              ctrlTaps = 0;
+            }, 700);
+          }
+          return;
+        }
+        ctrlTaps = 0;
+        clearTimeout(ctrlTapTimer);
+      }, true);
+
+      document.addEventListener('visibilitychange', () => {
+        const wasHidden = pageHidden;
+        pageHidden = document.hidden;
+        // Only a real hidden -> visible transition re-covers the app, so the
+        // initial page load keeps the restored revealed/covered state.
+        if (!wasHidden || pageHidden || !open || preparing) return;
+        const fake = fakePrefs();
+        if (!fake.enabled) return;
+        if (fake.trigger === 'tab' || fake.trigger === 'both') showFake();
       });
 
       // Reopen after a reload. The session value is only a convenience; the
       // address bar and history stay untouched the whole time.
       try {
-        const target = keepSameUrl() ? sessionTarget() : null;
+        fakeEnabledState = fakePrefs().enabled;
+        const target =
+          keepSameUrl() || fakeEnabled() ? sessionTarget() : null;
         if (target) {
-          openTarget(target);
+          openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);
+          clearRevealed();
         }
       } catch {}
     })();

@@ -114,6 +114,24 @@ layer. The first launch may reload once while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When
 the setting is off, every link navigates normally.
 
+## Fake error cover
+
+**Settings → Fake NAME NOT RESOLVED** is off by default. When it is on,
+opening a same-origin app shows a copy of Chrome's `ERR_NAME_NOT_RESOLVED`
+page over the app (`fake-error.html`). The app keeps running underneath and
+the launcher URL does not change. Double-tap Ctrl to reveal the app; the
+same gesture is used by the standalone fake-error page this was copied
+from. Because the cover needs the full-screen layer, this setting opens
+apps over the launcher even if **Keep same URL** is off.
+
+**Show it again** chooses when the cover returns after you reveal the app:
+**On tab change**, **On reload**, or **Both**. The cover starts over the
+app on every fresh open and when switching apps. The fake page is local
+static HTML and loads no third-party resources. Its **Reload** button reloads
+the launcher and restores the open app. This is a visual disguise, not a
+security boundary, and it only covers an app — the signed-in homepage and
+the app's own files are unchanged.
+
 ## AnuraOS
 
 The AnuraOS entry point at <https://malt.pepr.org/anura/> is a static build of

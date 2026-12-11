@@ -175,7 +175,7 @@ workbox.routing.registerRoute(
 		!/\/(?:bundle\.css|lib\/AliceWM\.js|lib\/coreapps\/ExternalApp\.js)$/.test(
 			url.pathname,
 		) &&
-		!/^\/(?:$|index\.html$|anura(?:\/|$)|unkernel\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
+		!/^\/(?:$|index\.html$|fake-error\.html$|anura(?:\/|$)|unkernel\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),
 	async (event) => {

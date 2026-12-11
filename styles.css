@@ -186,6 +186,32 @@ body {
   line-height: 1.45;
 }
 
+.settings-divider {
+  height: 1px;
+  background: var(--line);
+}
+
+.settings-row-choice {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15171b;
+  color: var(--text-strong);
+  font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  cursor: pointer;
+}
+
+.settings-select:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 .settings-toggle {
   flex: none;
   appearance: none;
@@ -712,7 +738,7 @@ body.app-open { overflow: hidden; }
   background: var(--bg);
 }
 
-.app-frame iframe {
+#app-frame {
   display: block;
   width: 100%;
   height: 100%;
@@ -720,7 +746,22 @@ body.app-open { overflow: hidden; }
   background: #000;
 }
 
-.app-frame[data-loading="1"] iframe { visibility: hidden; }
+.app-frame[data-loading="1"] #app-frame { visibility: hidden; }
+
+/* The fake Chrome error page used as a cover. It sits above the app and the
+   close button; the app underneath keeps running untouched. */
+.fake-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.fake-frame[hidden] { display: none; }
 
 .app-frame-loading {
   position: absolute;
