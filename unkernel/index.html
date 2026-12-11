@@ -29,6 +29,23 @@
 <link rel="alternate" type="text/markdown" href="/unkernel/llms.txt" title="llms.txt">
 <style>html[data-auth-gate] body { visibility: hidden; }</style>
 <script>
+  // One-time cleanup for the short-lived /unkernel/ COI worker. Without this,
+  // browsers that loaded it would keep the registration after the file is gone.
+  (() => {
+    if (!('serviceWorker' in navigator)) return;
+    const cleanup = (worker) => {
+      if (worker && worker.scriptURL.endsWith('/unkernel/coi-serviceworker.min.js')) {
+        worker.postMessage({ type: 'deregister' });
+      }
+    };
+    cleanup(navigator.serviceWorker.controller);
+    navigator.serviceWorker
+      .getRegistration('/unkernel/')
+      .then((reg) => cleanup(reg && (reg.active || reg.waiting || reg.installing)))
+      .catch(() => {});
+  })();
+</script>
+<script>
   (() => {
     document.documentElement.setAttribute('data-auth-gate', 'pending');
     const next = location.pathname + location.search + location.hash;
