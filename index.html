@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <script>
     // Pick the likely state before first paint so the page does not jump once
     // Supabase finishes checking the stored session.
@@ -70,5 +70,163 @@
       <p class="register-note" id="register-note" role="status" hidden>Add <code>malths</code> on Discord for an account.</p>
     </form>
   </dialog>
+
+  <div class="app-frame" id="anura-frame-wrap" data-loading="1" hidden>
+    <iframe
+      id="anura-frame"
+      title="AnuraOS"
+      allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera"
+      allowfullscreen
+    ></iframe>
+    <div class="app-frame-loading">Starting AnuraOS&hellip;</div>
+    <button class="app-frame-close" type="button" id="anura-close" title="Back to Malt" aria-label="Close AnuraOS">&larr; Malt</button>
+  </div>
+
+  <script>
+    (() => {
+      const wrap = document.getElementById('anura-frame-wrap');
+      const frame = document.getElementById('anura-frame');
+      const closeButton = document.getElementById('anura-close');
+      const card = document.querySelector('.app-card[href="anura/"]');
+      if (!wrap || !frame || !closeButton || !card) return;
+
+      const OPEN_KEY = 'malt-open-anura';
+      const COI_KEY = 'malt-home-coi-attempt';
+      let open = false;
+      let preparing = false;
+
+      function setBackgroundInert(value) {
+        for (const element of document.querySelectorAll('.home, .login-button')) {
+          element.inert = value;
+        }
+      }
+
+      function showLoading() {
+        preparing = true;
+        wrap.hidden = false;
+        wrap.dataset.loading = '1';
+        document.body.classList.add('app-open');
+        setBackgroundInert(true);
+      }
+
+      function show() {
+        if (open) return;
+        preparing = false;
+        open = true;
+        wrap.hidden = false;
+        wrap.dataset.loading = '1';
+        document.body.classList.add('app-open');
+        setBackgroundInert(true);
+        try {
+          sessionStorage.setItem(OPEN_KEY, '1');
+          sessionStorage.removeItem(COI_KEY);
+        } catch {}
+        if (frame.dataset.loaded !== 'anura') {
+          frame.dataset.loaded = 'anura';
+          frame.src = '/anura/';
+        }
+      }
+
+      function hide() {
+        preparing = false;
+        open = false;
+        wrap.hidden = true;
+        wrap.dataset.loading = '1';
+        document.body.classList.remove('app-open');
+        setBackgroundInert(false);
+        try {
+          sessionStorage.removeItem(OPEN_KEY);
+          sessionStorage.removeItem(COI_KEY);
+        } catch {}
+        frame.dataset.loaded = '';
+        if (frame.getAttribute('src') !== 'about:blank') {
+          frame.src = 'about:blank';
+        }
+      }
+
+      function openAnura() {
+        if (!window.crossOriginIsolated) {
+          prepareIsolation();
+          return;
+        }
+        show();
+      }
+
+      function prepareIsolation() {
+        if (!('serviceWorker' in navigator)) {
+          location.assign('/anura/');
+          return;
+        }
+        let attempts = 0;
+        try {
+          attempts = Number(sessionStorage.getItem(COI_KEY) || 0) || 0;
+        } catch {}
+        if (attempts >= 2) {
+          location.assign('/anura/');
+          return;
+        }
+        try {
+          sessionStorage.setItem(OPEN_KEY, '1');
+          sessionStorage.setItem(COI_KEY, String(attempts + 1));
+        } catch {}
+        showLoading();
+        // GitHub Pages cannot send COOP/COEP. Let the worker add them to the
+        // launcher navigation, then reload so this page becomes isolated.
+        navigator.serviceWorker
+          .register('/anura-sw.js?v=8')
+          .then((registration) => {
+            let reloading = false;
+            const reload = () => {
+              if (reloading || !preparing) return;
+              reloading = true;
+              location.reload();
+            };
+            registration.addEventListener('updatefound', () => {
+              const worker = registration.installing;
+              if (!worker) return;
+              worker.addEventListener('statechange', () => {
+                if (worker.state === 'activated') reload();
+              });
+            });
+            registration.update().catch(() => {});
+            navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+            // An up-to-date worker already in control will not fire
+            // controllerchange, and a new worker can take a moment to
+            // install. Reload in either case and let the next load decide
+            // whether isolation is available.
+            setTimeout(reload, navigator.serviceWorker.controller ? 2000 : 5000);
+          })
+          .catch(() => {
+            if (preparing) location.assign('/anura/');
+          });
+      }
+
+      card.addEventListener('click', (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!window.crossOriginIsolated) {
+          event.preventDefault();
+          prepareIsolation();
+          return;
+        }
+        event.preventDefault();
+        openAnura();
+      });
+
+      closeButton.addEventListener('click', () => hide());
+
+      frame.addEventListener('load', () => {
+        wrap.dataset.loading = '0';
+        try {
+          frame.contentWindow.focus();
+        } catch {}
+      });
+
+      // Reopen after a reload. The session flag is only a convenience; the
+      // address bar and history stay untouched the whole time.
+      try {
+        if (sessionStorage.getItem(OPEN_KEY) === '1') openAnura();
+      } catch {}
+    })();
+  </script>
 </body>
 </html>

@@ -94,7 +94,14 @@ the kernel still boots normally on one CPU.
 
 ## AnuraOS
 
-The **AnuraOS** card opens <https://malt.pepr.org/anura/>, a static build of
+The **AnuraOS** card opens Anura in a full-screen layer on the homepage
+instead of navigating to `/anura/`, so the address bar stays on the
+launcher URL. The first launch may reload once while the service worker
+adds COOP/COEP to the launcher; after that the layer opens immediately.
+The **← Malt** button in the top-right closes it. The direct
+<https://malt.pepr.org/anura/> entry point still works.
+
+The build itself is a static build of
 [AnuraOS](https://github.com/MercuryWorkshop/anuraOS) (continuous build of
 2026-11-04, commit `cc18239e5bf78e580265f09180cd079f9bc92f20`).
 
