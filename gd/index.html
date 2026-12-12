@@ -299,6 +299,40 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     return list;
   }
 
+  var songLookups = Object.create(null);
+
+  function songInfoBody(id) {
+    var udid = '';
+    try { udid = localStorage.getItem('gdwasm_udid') || ''; } catch (e) {}
+    if (!/^[0-9a-f]{16,}$/i.test(udid)) udid = '0123456789abcdef';
+    return 'gameVersion=22&binaryVersion=51&udid=' + encodeURIComponent(udid) +
+      '&uuid=' + encodeURIComponent(udid) + '&dvs=3&songID=' + encodeURIComponent(id) +
+      '&secret=Wmfd2893gb7';
+  }
+
+  function lookupSongSource(id) {
+    if (songSources[id]) return Promise.resolve(songSources[id]);
+    if (songLookups[id]) return songLookups[id];
+    songLookups[id] = epoxyFetch('https://www.boomlings.com/database/getGJSongInfo.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: songInfoBody(id)
+    }).then(function (response) {
+      if (!response || !response.ok) return null;
+      return response.text().then(function (text) {
+        rememberSongSource(text);
+        return songSources[id] || null;
+      });
+    }).catch(function (error) {
+      log('song info failed for ' + id + ': ' + (error && error.message || error));
+      return null;
+    }).then(function (source) {
+      delete songLookups[id];
+      return source;
+    });
+    return songLookups[id];
+  }
+
   function plainOptions(options) {
     if (!options || typeof Request === 'undefined' || !(options instanceof Request)) return options;
     return { method: options.method, headers: options.headers, signal: options.signal };
@@ -411,8 +445,12 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     if (id) {
       /* The game asks newgrounds.com/audio/download/<id>, but getGJSongInfo
          already returned the real file URL in field 10. Use that first, then
-         RobTop's mirror, then Newgrounds itself. */
-      return trySongCandidates(songCandidates(id, target), 0, plainOptions(options));
+         RobTop's mirror, then Newgrounds itself. If the game skipped the info
+         request, look it up once before downloading. */
+      var sourceReady = songSources[id] ? Promise.resolve(songSources[id]) : lookupSongSource(id);
+      return sourceReady.then(function () {
+        return trySongCandidates(songCandidates(id, target), 0, plainOptions(options));
+      });
     }
     return epoxyFetch(target, options).then(function (response) {
       return withSongInfo(target, response);
