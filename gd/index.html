@@ -730,6 +730,10 @@ ensureTimer();
     }
   }
   function keydown(event) {
+    // The Geode mod panel owns keyboard input while it is open (F8, Escape,
+    // Tab focus trap). Its key handlers are registered later, so do not
+    // swallow Tab here or the focus trap never receives it.
+    if (window.__gdModsPanelOpen) return;
     if (blockedUntilUp[event.code]) {
       stopKeyEvent(event);
       return;
@@ -4003,7 +4007,7 @@ document.addEventListener('pointerdown',firstPointerDown,true);
    around. */
 (function () {
   var script = document.createElement('script');
-  script.src = location.origin + '/gd/mods.js?v=3';
+  script.src = location.origin + '/gd/mods.js?v=4';
   script.async = false;
   document.body.appendChild(script);
 })();

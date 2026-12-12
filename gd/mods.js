@@ -17,7 +17,7 @@
   'use strict';
   if (window.GDMods) return;
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var SETTINGS_KEY = 'gdmods.settings.v1';
   var RECENT_KEY = 'gdmods.jukebox.recent.v1';
   var DB_NAME = 'gdmods';
@@ -30,7 +30,7 @@
   function defaults() {
     return {
       jukebox: { enabled: true, global: null, map: {} },
-      qol: { autoRetry: false, retryDelay: 600, speed: 1, overlay: false }
+      qol: { enabled: true, autoRetry: false, retryDelay: 600, speed: 1, overlay: false }
     };
   }
 
@@ -57,6 +57,7 @@
       if (typeof j.global === 'string' || j.global === null) out.jukebox.global = j.global;
     }
     if (q && typeof q === 'object') {
+      out.qol.enabled = q.enabled !== false;
       out.qol.autoRetry = q.autoRetry === true;
       out.qol.retryDelay = Math.round(clampNumber(q.retryDelay, 150, 2000, 600));
       out.qol.speed = Math.round(clampNumber(q.speed, 0.5, 3, 1) * 10) / 10;
@@ -573,7 +574,7 @@
     value = Math.round(clampNumber(value, 0.5, 3, 1) * 10) / 10;
     settings.qol.speed = value;
     saveSettings();
-    if (runtimeReady()) patchSpeed(value);
+    if (runtimeReady()) patchSpeed(settings.qol.enabled ? value : 1);
     syncQolControls();
   }
 
@@ -598,10 +599,10 @@
   }
 
   function scheduleRetry() {
-    if (retryTimer || !settings.qol.autoRetry) return;
+    if (retryTimer || !settings.qol.enabled || !settings.qol.autoRetry) return;
     retryTimer = setTimeout(function () {
       retryTimer = null;
-      if (!settings.qol.autoRetry) return;
+      if (!settings.qol.enabled || !settings.qol.autoRetry) return;
       if (!(window.gdInLevel || levelActive) || window.gdLevelComplete) return;
       var audio = window.Module && window.Module.__gdAudio;
       var group = audio && audio.groups && audio.groups[1];
@@ -646,7 +647,7 @@
       stats.levelDeaths += 1;
       stats.sessionDeaths += 1;
       updateStats();
-      if (settings.qol.autoRetry) scheduleRetry();
+      if (settings.qol.enabled && settings.qol.autoRetry) scheduleRetry();
     }
   });
 
@@ -668,7 +669,7 @@
     var text = fpsValue ? fpsValue + ' fps' : '-- fps';
     if (window.gdInLevel || levelActive) text += ' \u00b7 attempt ' + (stats.levelDeaths + 1);
     overlayElement.textContent = text;
-    overlayElement.hidden = !settings.qol.overlay;
+    overlayElement.hidden = !settings.qol.enabled || !settings.qol.overlay;
   }
 
   function frameLoop() {
@@ -917,6 +918,10 @@
   }
 
   function renderLibrary() {
+    if (panelElement) {
+      renderModList();
+      if (uiState.view === 'detail') renderDetailView();
+    }
     var list = document.getElementById('gdModsList');
     if (!list) return;
     if (!songsLoaded) {
@@ -1201,6 +1206,7 @@
     var speedValueLabel = document.getElementById('gdModsSpeedVal');
     var overlay = document.getElementById('gdModsOverlay');
     var enabled = document.getElementById('gdModsJukeboxEnabled');
+    var qolEnabled = document.getElementById('gdModsQolEnabled');
     if (auto) auto.checked = settings.qol.autoRetry;
     if (delay) delay.value = String(settings.qol.retryDelay);
     if (delayValue) delayValue.textContent = settings.qol.retryDelay + ' ms';
@@ -1208,21 +1214,352 @@
     if (speedValueLabel) speedValueLabel.textContent = settings.qol.speed.toFixed(1) + '\u00d7';
     if (overlay) overlay.checked = settings.qol.overlay;
     if (enabled) enabled.checked = settings.jukebox.enabled;
+    if (qolEnabled) qolEnabled.checked = settings.qol.enabled !== false;
     updateOverlayText();
   }
 
-  function showTab(name) {
+  var ASSET_BASE = location.origin + '/gd/geode/';
+  var uiState = {
+    tab: 'download',
+    query: '',
+    sort: 'order',
+    filter: 'all',
+    view: 'browser',
+    mod: null,
+    detailTab: 'description',
+    settingsMod: null
+  };
+
+  var ICONS = {
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.2 6.8.9-5 4.8 1.3 6.8-6-3.3-6 3.3 1.3-6.8-5-4.8 6.8-.9z" fill="#ffd94a" stroke="#fff" stroke-width="1.4"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#d4f6ff" stroke-width="2.6"/><path d="M12 7v6l4 2" fill="none" stroke="#d4f6ff" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    gem: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 9l-3 12H6L3 9z" fill="#65e82c" stroke="#0b4b06" stroke-width="1.4"/><path d="M3 9h18M12 2v19" fill="none" stroke="#b9ff8f" stroke-width="1.1" opacity=".7"/></svg>',
+    note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l9-2v12" fill="none" stroke="#fff" stroke-width="2"/><circle cx="6.5" cy="18" r="3" fill="#fff"/><circle cx="15.5" cy="16" r="3" fill="#fff"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="9" cy="7" r="2.6" fill="#fff"/><circle cx="15" cy="12" r="2.6" fill="#fff"/><circle cx="8" cy="17" r="2.6" fill="#fff"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#ffd94a" stroke="#fff" stroke-width="1.4"/><path d="M3 10h18" stroke="#b8860b" stroke-width="1.5"/></svg>',
+    sort: '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M8 3v15m0 0-4-4m4 4 4-4M16 21V6m0 0-4 4m4-4 4 4" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    filter: '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z" fill="#fff"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" stroke="#1a0b0b" stroke-width="3.2" stroke-linecap="round"/></svg>',
+    back: '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="m15 4-8 8 8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9.4 4a7.6 7.6 0 0 1-.1 1.2l2 1.6-2 3.4-2.4-1a7.5 7.5 0 0 1-2 1.2l-.4 2.6h-4l-.4-2.6a7.5 7.5 0 0 1-2-1.2l-2.4 1-2-3.4 2-1.6A7.6 7.6 0 0 1 2.6 12c0-.4 0-.8.1-1.2l-2-1.6 2-3.4 2.4 1a7.5 7.5 0 0 1 2-1.2L7.5 3h4l.4 2.6a7.5 7.5 0 0 1 2 1.2l2.4-1 2 3.4-2 1.6c.1.4.1.8.1 1.2z" fill="#fff"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H9l-5 4z" fill="#3b3742" stroke="#fff" stroke-width="1.5"/></svg>',
+    changelog: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" fill="#3b3742" stroke="#fff" stroke-width="1.5"/></svg>',
+    tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 12 3h9v9l-9 9z" fill="none" stroke="#cfd3d6" stroke-width="2"/><circle cx="16.5" cy="7.5" r="1.6" fill="#cfd3d6"/></svg>',
+    book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H4zm16 0h-7a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h7z" fill="none" stroke="#cfd3d6" stroke-width="1.8"/></svg>',
+    homepage: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="#cfd3d6" stroke-width="2"/></svg>',
+    github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.6 1.1 1.6 1.1.9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.3-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.9c0 .3.2.6.7.5A10 10 0 0 0 12 2z" fill="#cfd3d6"/></svg>'
+  };
+
+  var MOD_INFO = {
+    jukebox: {
+      id: 'malt.jukebox',
+      key: 'jukebox',
+      name: 'Jukebox',
+      author: 'MALT WEB PORT',
+      short: 'Replace Newgrounds song downloads with your own MP3 library.',
+      logo: 'jb',
+      featured: true,
+      order: 1,
+      tags: [['AUDIO', 'p'], ['NEWGROUNDS', 'g'], ['MP3', 'b']],
+      metric: function () { return (songs.length || 0) + ' SONGS'; },
+      stats: function () {
+        return [
+          [ICONS.gem, 'SONGS', String(songs.length || 0)],
+          [ICONS.sliders, 'REPLACEMENT', settings.jukebox.enabled ? 'ON' : 'OFF'],
+          [ICONS.book, 'VERSION', 'v' + VERSION],
+          [ICONS.tag, 'BUILT-IN', 'YES']
+        ];
+      },
+      description: [
+        '<h1>Jukebox</h1><hr>',
+        '<p>Replaces Newgrounds song downloads with MP3 files from a library stored in this browser. Map a Newgrounds song ID to your file, or use one song for every download.</p>',
+        '<h2>Usage</h2>',
+        '<p>Open <b>Settings</b>, add MP3s, then select a song and map it to the Newgrounds ID you want to replace. When the game requests that ID, the mod supplies your bytes instead.</p>',
+        '<p>Files never leave this device. Playback works in online levels, practice mode and the level editor.</p>',
+        '<p class="gdGeodeNote">This is a native JavaScript port for the browser build. Windows .geode DLLs cannot run in the WASM game.</p>'
+      ].join(''),
+      changelog: [
+        '<h1>Changelog</h1><hr>',
+        '<h2>v1.2.0</h2><ul>',
+        '<li>Rebuilt the mod menu in the Geode style.</li>',
+        '<li>Added Installed, Featured, Download and Recent views with search.</li>',
+        '<li>Mod details now show stats, tags and settings.</li>',
+        '</ul>',
+        '<h2>v1.1.0</h2><ul><li>Custom song mapping, previews and ID3 metadata.</li><li>Library stored in IndexedDB.</li></ul>',
+        '<h2>v1.0.0</h2><ul><li>First web port of Jukebox.</li></ul>'
+      ].join('')
+    },
+    qol: {
+      id: 'malt.qolmod',
+      key: 'qol',
+      name: 'QoLMod',
+      author: 'MALT WEB PORT',
+      short: 'Auto Retry, a 0.5x-3x speed slider and an FPS / attempt overlay.',
+      logo: 'qol',
+      featured: false,
+      order: 2,
+      tags: [['GAMEPLAY', 'g'], ['AUTOMATION', 'p'], ['OVERLAY', 'b']],
+      metric: function () { return '3 FEATURES'; },
+      stats: function () {
+        return [
+          [ICONS.sliders, 'FEATURES', '3'],
+          [ICONS.clock, 'SESSION DEATHS', String(stats.sessionDeaths)],
+          [ICONS.book, 'VERSION', 'v' + VERSION],
+          [ICONS.tag, 'BUILT-IN', 'YES']
+        ];
+      },
+      description: [
+        '<h1>QoLMod</h1><hr>',
+        '<p>Small quality-of-life features ported natively to this browser build, using the page clock and the game event bridge.</p>',
+        '<h2>Features</h2>',
+        '<ul>',
+        '<li><b>Auto Retry</b> restarts after the death animation, with a configurable delay.</li>',
+        '<li><b>Game speed</b> scales the game clock from 0.5x to 3x.</li>',
+        '<li><b>FPS and attempts</b> shows a compact readout during play.</li>',
+        '</ul>',
+        '<p>Open <b>Settings</b> to enable the features and adjust the delay or speed.</p>',
+        '<p class="gdGeodeNote">This is a native JavaScript port for the browser build. Windows .geode DLLs cannot run in the WASM game.</p>'
+      ].join(''),
+      changelog: [
+        '<h1>Changelog</h1><hr>',
+        '<h2>v1.2.0</h2><ul>',
+        '<li>Rebuilt the mod menu in the Geode style.</li>',
+        '<li>Added a master enable switch and per-mod settings pages.</li>',
+        '<li>Session death count is shown on the mod page.</li>',
+        '</ul>',
+        '<h2>v1.1.0</h2><ul><li>Speed presets, retry delay and session death counter.</li></ul>',
+        '<h2>v1.0.0</h2><ul><li>First web port of QoLMod.</li></ul>'
+      ].join('')
+    }
+  };
+
+  function modInfo(id) {
+    return MOD_INFO[id] || null;
+  }
+
+  function isModEnabled(id) {
+    if (id === 'jukebox') return settings.jukebox.enabled !== false;
+    if (id === 'qol') return settings.qol.enabled !== false;
+    return false;
+  }
+
+  function setModEnabled(id, value) {
+    value = !!value;
+    if (id === 'jukebox') {
+      settings.jukebox.enabled = value;
+    } else if (id === 'qol') {
+      settings.qol.enabled = value;
+      if (!value && retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (runtimeReady()) patchSpeed(value ? settings.qol.speed : 1);
+      updateOverlayText();
+      syncQolControls();
+    } else {
+      return;
+    }
+    saveSettings();
+    renderModList();
+    renderDetailView();
+    if (uiState.view === 'settings') syncQolControls();
+    setStatus((modInfo(id) ? modInfo(id).name : 'Mod') + (value ? ' enabled.' : ' disabled.'));
+  }
+
+  function modLogoHtml(id, large) {
+    var info = modInfo(id);
+    if (!info) return '';
+    var glyph = id === 'jukebox' ? ICONS.note : ICONS.sliders;
+    return '<span class="gdGeodeLogo ' + (id === 'jukebox' ? 'is-jb' : 'is-qol') +
+      (large ? ' is-large' : '') + '" aria-hidden="true">' + glyph + '</span>';
+  }
+
+  function toggleHtml(id) {
+    var enabled = isModEnabled(id);
+    return '<button type="button" class="gdGeodeSwitch' + (enabled ? ' is-on' : '') +
+      '" data-gd-toggle="' + id + '" role="switch" aria-checked="' + enabled +
+      '" aria-label="Toggle ' + modInfo(id).name + '"><span></span></button>';
+  }
+
+  function renderModList() {
+    var list = document.getElementById('gdGeodeList');
+    if (!list) return;
+    var query = String(uiState.query || '').trim().toLowerCase();
+    var items = [MOD_INFO.jukebox, MOD_INFO.qol];
+    if (uiState.tab === 'featured') {
+      items = items.filter(function (info) { return info.featured; });
+    }
+    if (uiState.filter === 'enabled') {
+      items = items.filter(function (info) { return isModEnabled(info.key); });
+    } else if (uiState.filter === 'disabled') {
+      items = items.filter(function (info) { return !isModEnabled(info.key); });
+    }
+    if (query) {
+      items = items.filter(function (info) {
+        var haystack = [info.name, info.author, info.short, info.id].concat(info.tags.map(function (tag) {
+          return tag[0];
+        })).join(' ').toLowerCase();
+        return haystack.indexOf(query) >= 0;
+      });
+    }
+    items.sort(function (a, b) {
+      if (uiState.sort === 'name') return a.name.localeCompare(b.name);
+      return a.order - b.order;
+    });
+
+    var showToggle = uiState.tab === 'installed';
+    list.innerHTML = items.length ? items.map(function (info) {
+      var enabled = isModEnabled(info.key);
+      return [
+        '<div class="gdGeodeItem" data-gd-mod="' + info.key + '" tabindex="0" role="button" aria-label="View ' + info.name + '">',
+          modLogoHtml(info.key, false),
+          '<div class="gdGeodeInfo">',
+            '<div class="gdGeodeNameRow">',
+              '<span class="gdGeodeName">' + info.name + '</span>',
+              '<span class="gdGeodeVersion">v' + VERSION + '</span>',
+              info.featured ? '<span class="gdGeodeStar" title="Featured">' + ICONS.star + '</span>' : '',
+            '</div>',
+            '<div class="gdGeodeAuthor">BY ' + info.author + '</div>',
+            '<div class="gdGeodeDesc">' + info.short + '</div>',
+          '</div>',
+          '<div class="gdGeodeItemRight">',
+            '<span class="gdGeodeMetric"><span class="gdGeodeGem" aria-hidden="true"></span>' + info.metric() + '</span>',
+            showToggle ? toggleHtml(info.key) : '<span class="gdGeodePill' + (enabled ? '' : ' is-off') + '">' + (enabled ? 'INSTALLED' : 'DISABLED') + '</span>',
+            '<button type="button" class="gdGeodeBtn">VIEW</button>',
+          '</div>',
+        '</div>'
+      ].join('');
+    }).join('') : '<div class="gdGeodeEmpty">No mods match your search.</div>';
+
+    var pageText = document.getElementById('gdGeodePageInfoText');
+    if (pageText) pageText.textContent = 'PAGE 1/1 (TOTAL ' + items.length + ')';
+    updateGeodeChrome();
+  }
+
+  function updateGeodeChrome() {
     if (!panelElement) return;
     var tabs = panelElement.querySelectorAll('[data-gdmods-tab]');
-    var panes = panelElement.querySelectorAll('[data-gdmods-pane]');
     Array.prototype.forEach.call(tabs, function (tab) {
-      var active = tab.getAttribute('data-gdmods-tab') === name;
+      var active = tab.getAttribute('data-gdmods-tab') === uiState.tab;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
-    Array.prototype.forEach.call(panes, function (pane) {
-      pane.hidden = pane.getAttribute('data-gdmods-pane') !== name;
+    var sortBtn = document.getElementById('gdGeodeSort');
+    if (sortBtn) {
+      sortBtn.title = uiState.sort === 'name' ? 'Sorted by name' : 'Sorted by default order';
+      sortBtn.classList.toggle('is-on', uiState.sort === 'name');
+    }
+    var filterBtn = document.getElementById('gdGeodeFilter');
+    if (filterBtn) {
+      filterBtn.title = 'Filter: ' + uiState.filter;
+      filterBtn.classList.toggle('is-on', uiState.filter !== 'all');
+    }
+    var pageInfo = document.getElementById('gdGeodePageInfo');
+    var side = document.getElementById('gdGeodeSide');
+    var back = document.getElementById('gdGeodeBack');
+    var browser = uiState.view === 'browser';
+    if (pageInfo) pageInfo.hidden = !browser;
+    if (side) side.hidden = !browser;
+    if (back) back.hidden = !browser;
+  }
+
+  function renderDetailView() {
+    var frame = document.getElementById('gdGeodeDetailFrame');
+    var info = modInfo(uiState.mod);
+    if (!frame || !info) return;
+    frame.setAttribute('data-gd-mod', info.key);
+    var logo = document.getElementById('gdGeodeDetailLogo');
+    if (logo) logo.innerHTML = modLogoHtml(info.key, true);
+    var name = document.getElementById('gdGeodeDetailName');
+    if (name) name.textContent = info.name;
+    var author = document.getElementById('gdGeodeDetailAuthor');
+    if (author) author.textContent = 'BY ' + info.author;
+    var id = document.getElementById('gdGeodeDetailId');
+    if (id) id.textContent = '(ID: ' + info.id + ')';
+    var statsBox = document.getElementById('gdGeodeStats');
+    if (statsBox) {
+      statsBox.innerHTML = info.stats().map(function (row) {
+        return '<div class="gdGeodeStat">' + row[0] + '<span>' + row[1] + '</span><b>' + row[2] + '</b></div>';
+      }).join('');
+    }
+    var tags = document.getElementById('gdGeodeDetailTags');
+    if (tags) {
+      tags.innerHTML = info.tags.map(function (tag) {
+        return '<span class="gdGeodeTag is-' + tag[1] + '">' + tag[0] + '</span>';
+      }).join('');
+    }
+    var enabled = isModEnabled(info.key);
+    var toggle = document.getElementById('gdGeodeDetailToggle');
+    if (toggle) {
+      toggle.classList.toggle('is-on', enabled);
+      toggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      toggle.setAttribute('aria-label', (enabled ? 'Disable ' : 'Enable ') + info.name);
+    }
+    var state = document.getElementById('gdGeodeDetailState');
+    if (state) state.textContent = 'INSTALLED AND ' + (enabled ? 'ENABLED' : 'DISABLED');
+    var settingsButton = document.getElementById('gdGeodeSettingsBtn');
+    if (settingsButton) settingsButton.innerHTML = ICONS.gear + 'SETTINGS';
+    var content = document.getElementById('gdGeodeDetailContent');
+    if (content) content.innerHTML = uiState.detailTab === 'changelog' ? info.changelog : info.description;
+    var tabs = panelElement.querySelectorAll('[data-gd-detail-tab]');
+    Array.prototype.forEach.call(tabs, function (tab) {
+      var active = tab.getAttribute('data-gd-detail-tab') === uiState.detailTab;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+  }
+
+  function showView(view) {
+    uiState.view = view;
+    if (!panelElement) return;
+    var views = panelElement.querySelectorAll('[data-gd-view]');
+    Array.prototype.forEach.call(views, function (section) {
+      section.hidden = section.getAttribute('data-gd-view') !== view;
+    });
+    updateGeodeChrome();
+  }
+
+  function openMod(id) {
+    if (!modInfo(id)) return;
+    uiState.mod = id;
+    uiState.detailTab = 'description';
+    showView('detail');
+    renderDetailView();
+    var close = document.getElementById('gdGeodeCloseDetail');
+    if (close) {
+      try { close.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+
+  function openSettings(id) {
+    if (!modInfo(id)) id = 'jukebox';
+    uiState.mod = id;
+    uiState.settingsMod = id;
+    var panes = panelElement.querySelectorAll('[data-gd-settings-pane]');
+    Array.prototype.forEach.call(panes, function (pane) {
+      pane.hidden = pane.getAttribute('data-gd-settings-pane') !== id;
+    });
+    var info = modInfo(id);
+    var logo = document.getElementById('gdGeodeSettingsLogo');
+    if (logo) logo.innerHTML = modLogoHtml(id, false);
+    var title = document.getElementById('gdGeodeSettingsTitle');
+    if (title) title.textContent = info.name + ' Settings';
+    var sub = document.getElementById('gdGeodeSettingsSub');
+    if (sub) sub.textContent = 'Native web mod \u00b7 v' + VERSION;
+    if (id === 'jukebox') {
+      refreshSongs().catch(function () {});
+      renderRecent();
+      renderDetail();
+    }
+    syncQolControls();
+    showView('settings');
+  }
+
+  function showTab(name) {
+    if (!/^(installed|featured|download|recent)$/.test(name)) name = 'download';
+    uiState.tab = name;
+    showView('browser');
+    renderModList();
   }
 
   function openPanel(tab) {
@@ -1241,13 +1578,22 @@
     }
     window.__gdModsPanelOpen = true;
     panelElement.hidden = false;
-    if (tab) showTab(tab);
+    document.body.classList.add('gdModsOpen');
+    if (tab === 'jukebox' || tab === 'qol') {
+      openSettings(tab);
+    } else if (tab === 'settings') {
+      openSettings('jukebox');
+    } else {
+      showTab(tab || 'download');
+    }
     refreshSongs().catch(function () {});
     renderRecent();
     renderDetail();
     syncQolControls();
+    renderModList();
+    renderDetailView();
     setTimeout(function () {
-      var target = panelElement.querySelector('.gdModsTab.is-active') || panelElement;
+      var target = panelElement.querySelector('.gdGeodeTab.is-active') || panelElement;
       try { target.focus({ preventScroll: true }); } catch (e) {}
     }, 0);
   }
@@ -1256,7 +1602,9 @@
     if (!panelElement || panelElement.hidden) return;
     panelElement.hidden = true;
     window.__gdModsPanelOpen = false;
+    document.body.classList.remove('gdModsOpen');
     stopPreview();
+    showView('browser');
     if (lastFocus && lastFocus.isConnected && typeof lastFocus.focus === 'function') {
       try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
     }
@@ -1265,7 +1613,7 @@
 
   function togglePanel() {
     if (panelElement && !panelElement.hidden) closePanel();
-    else openPanel('download');
+    else openPanel(uiState.tab || 'download');
   }
 
   function initUI() {
@@ -1276,107 +1624,267 @@
 
     var style = document.createElement('style');
     style.id = 'gdModsStyles';
-    style.textContent = [
-      '#gdModsBtn{position:fixed;left:12px;bottom:12px;z-index:79;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #a78bfa88;border-radius:8px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#f8f3ff;font:600 11px/1 monospace;letter-spacing:.05em;cursor:pointer;box-shadow:0 4px 18px #4c1d9566;backdrop-filter:blur(5px)}',
-      '#gdModsBtn,#gdModsFps,#gdModsToast{font-family:ScSans,sans-serif!important;font-weight:400!important}',
-      '#gdModsBtn:hover{background:linear-gradient(180deg,#8b5cf6,#6d28d9);border-color:#d8b4febb}',
-      '#gdModsBtn[hidden]{display:none!important}',
-      '#gdModsBtn .gdModsBtnGem{width:10px;height:10px;border-radius:2px;background:linear-gradient(135deg,#f5d0fe,#c084fc 45%,#7e22ce);transform:rotate(45deg);box-shadow:0 0 7px #e9d5ff99;flex-shrink:0}',
-      '#gdModsBtn .gdModsBtnLabel{transform:translateY(-1px)}',
-      '#gdModsPanel{position:fixed;left:12px;bottom:12px;z-index:80;display:flex;flex-direction:column;width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 80px);box-sizing:border-box;background:rgba(16,12,24,.985);border:1px solid #4a3574;border-radius:12px;box-shadow:0 24px 70px #000d,inset 0 0 0 1px #8b5cf61f;color:#e6e0f0;font:12px/1.45 monospace;overflow:hidden}',
-      '#gdModsPanel[hidden]{display:none!important}',
-      '#gdModsPanel,#gdModsPanel *{font-family:ScSans,sans-serif!important;font-weight:400!important;box-sizing:border-box}',
-      '#gdModsPanel h2,#gdModsPanel h3,#gdModsPanel p{margin:0}',
-      '.gdModsHead{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #352650;background:linear-gradient(180deg,#251a3d,#1a132b)}',
-      '.gdModsBrand{display:flex;align-items:center;gap:9px;min-width:0}',
-      '.gdModsGem{width:14px;height:14px;border-radius:3px;background:linear-gradient(135deg,#f0abfc,#a855f7 50%,#6b21a8);transform:rotate(45deg);box-shadow:0 0 10px #a855f788;flex-shrink:0}',
-      '.gdModsBrand strong{color:#fff;font:700 14px monospace;letter-spacing:.06em;white-space:nowrap}',
-      '.gdModsVer{color:#9b8db8;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.gdModsTabs{display:flex;gap:4px;margin-left:auto}',
-      '#gdModsPanel .gdModsTab{padding:5px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:#9f94b8;font:11px monospace;cursor:pointer}',
-      '#gdModsPanel .gdModsTab:hover{background:#2a2040;color:#eee6ff}',
-      '#gdModsPanel .gdModsTab.is-active{background:#3b2a60;border-color:#7c5fb0;color:#f5ecff;box-shadow:inset 0 0 0 1px #a855f733}',
-      '#gdModsPanel .gdModsClose{border:0;background:transparent;color:#9b8db8;font:18px/1 monospace;cursor:pointer;padding:3px 5px;border-radius:4px}',
-      '#gdModsPanel .gdModsClose:hover{background:#2f2249;color:#fff}',
-      '.gdModsBody{overflow:auto;padding:12px}',
-      '.gdModsPane[hidden]{display:none!important}',
-      '.gdModsLead{color:#b6a9cf;margin-bottom:10px}',
-      '.gdModsRow{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}',
-      '.gdModsTextInput{flex:1;min-width:130px;min-height:31px;padding:7px 8px;border:1px solid #43325f;border-radius:5px;background:#140f20;color:#eee6ff;font:12px/1.5 ScSans,sans-serif!important;font-weight:400!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text;outline:none;position:relative}',
-      '.gdModsTextInput:focus{border-color:#a78bfa;box-shadow:0 0 0 1px #a78bfa55}',
-      '.gdModsTextPlaceholder{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#756a8f;pointer-events:none;white-space:nowrap;font-family:ScSans,sans-serif!important;font-weight:400!important}',
-      '.gdModsTextInput.is-narrow{flex:0 1 150px;min-width:110px}',
-      '.gdModsRow input:focus,.gdModsRow button:focus-visible,#gdModsPanel .gdModsTab:focus-visible,#gdModsPanel .gdModsClose:focus-visible,.gdModsSong button:focus-visible,.gdModsTextInput:focus-visible,#gdModsPanel input:focus-visible,#gdModsPanel .gdGeodeAction:focus-visible{outline:1px solid #c4b5fd;outline-offset:1px}',
-      '#gdModsPanel button{padding:6px 9px;border:1px solid #453263;border-radius:5px;background:#241a38;color:#e6dcf7;font:11px monospace;cursor:pointer}',
-      '#gdModsPanel button:hover:not(:disabled){background:#322349;border-color:#7c5fb0}',
-      '#gdModsPanel button:disabled{opacity:.5;cursor:wait}',
-      '#gdModsPanel button.gdModsPrimary{background:#4c1d95;border-color:#7c3aed;color:#f3e8ff}',
-      '#gdModsPanel button.gdModsPrimary:hover{background:#5b21b6}',
-      '#gdModsPanel button.is-danger{color:#ffb7b7;border-color:#5d3939}',
-      '#gdModsPanel button.is-danger:hover{background:#3a2525}',
-      '.gdGeodeCards{display:flex;flex-direction:column;gap:8px;margin:10px 0}',
-      '.gdGeodeCard{display:flex;gap:11px;align-items:flex-start;padding:10px;border:1px solid #3b2d5c;border-radius:9px;background:linear-gradient(180deg,#1e172e,#181222)}',
-      '.gdGeodeIcon{width:40px;height:40px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.03em;color:#fff;flex-shrink:0;box-shadow:inset 0 0 0 1px #ffffff26,0 3px 10px #0006}',
-      '.gdGeodeIcon-audio{background:linear-gradient(135deg,#2563eb,#7c3aed)}',
-      '.gdGeodeIcon-qol{background:linear-gradient(135deg,#0f766e,#7c3aed)}',
-      '.gdGeodeInfo{min-width:0;flex:1}',
-      '.gdGeodeTitleRow{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}',
-      '.gdGeodeTitleRow strong{color:#f6f0ff;font-size:13px;letter-spacing:.02em}',
-      '.gdGeodeVersion{color:#8f84a8;font-size:9px}',
-      '.gdGeodeBadge{padding:2px 6px;border:1px solid #3f7a58;border-radius:999px;background:#16301f;color:#8ee0a8;font-size:9px}',
-      '.gdGeodeAuthor{color:#a191c4!important;font-size:10px!important;margin:2px 0 4px!important}',
-      '.gdGeodeDesc{color:#c3b8d8!important;font-size:10px!important;line-height:1.5!important;margin:0 0 6px!important}',
-      '.gdGeodeTags{display:flex;gap:4px;flex-wrap:wrap}',
-      '.gdGeodeTags span{padding:2px 6px;border:1px solid #3b2d59;border-radius:4px;background:#1c1529;color:#ad9eca;font-size:9px}',
-      '#gdModsPanel .gdGeodeAction{align-self:center;flex-shrink:0;background:#3b2566;border-color:#6d4aa8;color:#eadcff}',
-      '#gdModsPanel .gdGeodeAction:hover{background:#4a2f7d;border-color:#a78bfa}',
-      '.gdModsRecent{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:8px 0;color:#8f84a8}',
-      '.gdModsRecentLabel{font-size:10px;color:#82779d}',
-      '.gdModsRecent button{padding:3px 6px!important;font-size:10px!important;background:#1b1529!important}',
-      '.gdModsList{display:flex;flex-direction:column;gap:5px;max-height:33vh;overflow:auto;margin-top:6px;border-top:1px solid #2c2044;padding-top:7px}',
-      '.gdModsList.is-empty,.gdModsDetail.is-empty,.gdModsMuted{color:#8c80a4;padding:8px 0}',
-      '.gdModsSong{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 8px;border:1px solid #32254a;border-radius:6px;background:#191224}',
-      '.gdModsSong.is-selected{border-color:#7c5fb0;background:#231736}',
-      '.gdModsSongMain{min-width:0}',
-      '.gdModsSongName{color:#eee6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.gdModsSongMeta{color:#9488ad;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(440px,48vw)}',
-      '.gdModsSongActions{display:flex;gap:4px;flex-shrink:0}',
-      '.gdModsSongActions button{padding:4px 7px!important;font-size:10px!important}',
-      '.gdModsDetail{margin-top:9px;padding:9px;border:1px solid #3a2a58;border-radius:6px;background:#181123}',
-      '.gdModsDetailHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}',
-      '.gdModsDetail p{color:#9f93b8;font-size:10px;margin:4px 0 7px}',
-      '.gdModsChips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}',
-      '.gdModsChip{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border:1px solid #4a376b;border-radius:4px;background:#201635;color:#d6c7f0;font-size:10px}',
-      '.gdModsChip button{border:0!important;background:transparent!important;padding:0 2px!important;color:#ff9f9f!important;font-size:12px!important}',
-      '.gdModsDetailActions{margin-bottom:0}',
-      '.gdModsSetting{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #2c2044}',
-      '.gdModsSetting label{color:#eee6ff;font-weight:700}',
-      '.gdModsSetting p{color:#9488ad;font-size:10px;margin-top:2px}',
-      '.gdModsSetting input[type=checkbox]{width:15px;height:15px;accent-color:#a855f7;margin-top:2px}',
-      '.gdModsSub{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}',
-      '.gdModsSub input[type=range]{grid-column:1/-1}',
-      '#gdModsPanel input[type=range]{width:100%;accent-color:#a855f7}',
-      '.gdModsSpeedRow{justify-content:space-between}',
-      '.gdModsStats{display:flex;gap:18px;padding:8px 0;color:#a99cc2;font-size:11px}',
-      '.gdModsStats b{color:#f0e8ff}',
-      '.gdModsNote{color:#8c80a4!important;font-size:10px!important;margin-top:8px!important}',
-      '.gdModsFoot{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid #2c2044;background:#120d1c;color:#9488ad;font-size:10px;min-height:28px;align-items:center}',
-      '#gdModsStatus{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '#gdModsStatus.is-error{color:#ffb0b0}',
-      '.gdModsHint{color:#756a8f;white-space:nowrap}',
-      '#gdModsFps{position:fixed;left:12px;top:52px;z-index:60;padding:3px 6px;border-radius:4px;background:#0009;color:#9be3a9;font:10px/1.3 monospace;pointer-events:none;text-shadow:0 1px 1px #000}',
-      '#gdModsFps[hidden]{display:none!important}',
-      '#gdModsToast{position:fixed;left:50%;bottom:16px;z-index:81;transform:translate(-50%,10px);max-width:80vw;padding:6px 10px;border:1px solid #6d4aa8;border-radius:6px;background:#1d1430ee;color:#eadcff;font:11px monospace;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '#gdModsToast.is-open{opacity:1;transform:translate(-50%,0)}',
-      '@media (max-width:620px){.gdModsVer{display:none}.gdModsBrand strong{font-size:12px}.gdModsHead{gap:6px;padding:8px}.gdModsBody{padding:9px}#gdModsPanel .gdModsTab{padding:4px 6px;font-size:10px}.gdModsSongMeta{max-width:36vw}.gdModsList{max-height:30vh}.gdGeodeCard{flex-wrap:wrap}.gdGeodeAction{width:100%}}'
-    ].join('\n');
+    style.textContent = `
+@font-face{font-family:GeodePusab;src:url("${ASSET_BASE}fonts/Pusab.woff2") format("woff2");font-display:swap}
+@font-face{font-family:GeodeUbuntu;src:url("${ASSET_BASE}fonts/Ubuntu-Regular.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:GeodeUbuntu;src:url("${ASSET_BASE}fonts/Ubuntu-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
+#gdModsBtn{position:fixed;left:12px;bottom:12px;z-index:79;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:2px solid #f3f0f6;border-radius:8px;background:linear-gradient(180deg,#4b2a7a,#2a1148);color:#fff;font:400 14px/1 GeodePusab,Impact,sans-serif;letter-spacing:.06em;cursor:pointer;box-shadow:0 0 0 2px #08040e,0 5px 0 #0007,0 8px 22px #0008;text-shadow:0 2px 0 #0009}
+#gdModsBtn:hover{background:linear-gradient(180deg,#613894,#36175c)}
+#gdModsBtn[hidden]{display:none!important}
+body.gdModsOpen #gdModsBtn{display:none!important}
+#gdModsBtn .gdModsBtnGem{width:12px;height:16px;background:linear-gradient(135deg,#d9ffb0,#65e82c 45%,#179a16);clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%);box-shadow:0 0 8px #8cff5a88;flex-shrink:0}
+#gdModsBtn .gdModsBtnLabel{transform:translateY(-1px)}
+#gdModsPanel{position:fixed;inset:0;z-index:80;color:#fff;font:14px/1.45 GeodeUbuntu,sans-serif;overflow:hidden}
+#gdModsPanel[hidden]{display:none!important}
+#gdModsPanel *{box-sizing:border-box}
+#gdModsPanel [hidden]{display:none!important}
+#gdModsPanel button{font-family:GeodePusab,Impact,sans-serif;border:0;background:none;color:inherit;padding:0;cursor:pointer;text-shadow:inherit}
+#gdModsPanel button:focus-visible,#gdModsPanel [tabindex="0"]:focus-visible,#gdModsPanel [contenteditable]:focus-visible{outline:2px solid #b7f58c;outline-offset:2px}
+#gdModsPanel .gdGeodeShade{position:absolute;inset:0;background:rgba(8,3,18,.34)}
+#gdModsPanel .gdGeodeView{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
+#gdModsPanel .gdGeodeFrame{position:relative;width:min(1725px,68vw);height:min(1190px,82vh);display:flex;flex-direction:column;padding:0 24px;background:#191125;border:3px solid #f4f2f6;border-radius:12px;box-shadow:0 0 0 3px #060509,0 26px 80px #000c;overflow:visible}
+#gdModsPanel .gdGeodeFrame:before,#gdModsPanel .gdGeodeFrame:after{content:"";position:absolute;top:7px;bottom:7px;width:22px;background:url("${ASSET_BASE}img/mods-list-side.png") center/100% 100% repeat-y;z-index:1;pointer-events:none;opacity:.95}
+#gdModsPanel .gdGeodeFrame:before{left:2px}
+#gdModsPanel .gdGeodeFrame:after{right:2px;transform:scaleX(-1)}
+#gdModsPanel .gdGeodeTopArt{position:absolute;left:-3px;right:-3px;top:-38px;height:78px;background:url("${ASSET_BASE}img/mods-list-top.png") center top/100% 100% no-repeat;pointer-events:none;z-index:0}
+#gdModsPanel .gdGeodeTabs{position:relative;z-index:2;display:flex;gap:12px;margin:24px 2px 11px}
+#gdModsPanel .gdGeodeTab{flex:1;min-width:0;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;border:2px solid #e9e9e9;border-radius:9px;background:linear-gradient(#232027,#17151a);color:#fff;font-family:GeodePusab,Impact,sans-serif;font-size:20px;letter-spacing:.03em;text-shadow:0 2px 0 #0008;box-shadow:0 0 0 2px #050409,inset 0 2px 0 #ffffff1f;white-space:nowrap}
+#gdModsPanel .gdGeodeTab:hover{background:linear-gradient(#34303a,#211e26)}
+#gdModsPanel .gdGeodeTab.is-active{background:linear-gradient(#c7b6d6,#a38db7);border-color:#fff;box-shadow:0 0 0 2px #050409,inset 0 2px 0 #ffffff80,inset 0 -3px 0 #6f5a84}
+#gdModsPanel .gdGeodeTab img{width:25px;height:25px;object-fit:contain;filter:drop-shadow(0 2px 0 #0008);flex-shrink:0}
+#gdModsPanel .gdGeodeTab svg{width:23px;height:23px;filter:drop-shadow(0 2px 0 #0008);flex-shrink:0}
+#gdModsPanel .gdGeodeTab.is-active svg{filter:drop-shadow(0 2px 0 #0004) brightness(1.12)}
+#gdModsPanel .gdGeodeSearchRow{position:relative;z-index:2;display:flex;gap:8px;margin-bottom:10px}
+#gdModsPanel .gdGeodeSearchWrap{flex:1;min-width:0;height:54px;display:flex;align-items:center;gap:11px;padding:0 16px;border-radius:6px;background:linear-gradient(#5d4978,#4a3961);box-shadow:inset 0 3px 0 #ffffff14,inset 0 -3px 0 #1a1025,0 2px 0 #0b0810}
+#gdModsPanel .gdGeodeSearchWrap>svg{width:24px;height:24px;opacity:.85;flex-shrink:0}
+#gdModsPanel .gdGeodeSquare{width:54px;height:54px;flex-shrink:0;border-radius:7px;border:2px solid #dcdcdc;background:linear-gradient(#29252e,#171519);box-shadow:0 0 0 2px #060509,inset 0 2px 0 #ffffff16;display:flex;align-items:center;justify-content:center;color:#fff}
+#gdModsPanel .gdGeodeSquare:hover{background:linear-gradient(#39343f,#211e25)}
+#gdModsPanel .gdGeodeSquare.is-on{border-color:#ffe36b;box-shadow:0 0 0 2px #060509,inset 0 0 0 2px #ffe36b55}
+#gdModsPanel .gdGeodeSquare.is-close{background:linear-gradient(#6c2626,#421717);border-color:#c9a1a1}
+#gdModsPanel .gdGeodeList{position:relative;z-index:2;flex:1;min-height:0;overflow:auto;padding:2px 2px 8px;scrollbar-width:thin;scrollbar-color:#6a5488 #120d1c}
+#gdModsPanel .gdGeodeList::-webkit-scrollbar{width:9px}
+#gdModsPanel .gdGeodeList::-webkit-scrollbar-thumb{background:#6a5488;border-radius:5px}
+#gdModsPanel .gdGeodeList::-webkit-scrollbar-track{background:#120d1c}
+#gdModsPanel .gdGeodeItem{display:flex;align-items:center;gap:15px;min-height:90px;padding:11px 15px;margin-bottom:9px;border-radius:8px;background:linear-gradient(#201b27,#1b1721);box-shadow:inset 0 0 0 1px #0007,0 2px 0 #0d0a12;cursor:pointer}
+#gdModsPanel .gdGeodeItem:hover{background:linear-gradient(#292231,#221c2b);box-shadow:inset 0 0 0 1px #a893b955,0 2px 0 #0d0a12}
+#gdModsPanel .gdGeodeLogo{width:58px;height:58px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:11px;border:2px solid #f3f3f3;box-shadow:0 0 0 2px #0007,0 5px 10px #0007;position:relative;overflow:hidden}
+#gdModsPanel .gdGeodeLogo.is-large{width:64px;height:64px}
+#gdModsPanel .gdGeodeLogo:after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,#ffffff3d,#ffffff00 45%,#0000003d);pointer-events:none}
+#gdModsPanel .gdGeodeLogo svg{width:34px;height:34px;position:relative;z-index:1;filter:drop-shadow(0 2px 1px #0006)}
+#gdModsPanel .gdGeodeLogo.is-jb{background:linear-gradient(145deg,#39c5ff,#3372e8 46%,#7a3cf0)}
+#gdModsPanel .gdGeodeLogo.is-qol{background:linear-gradient(145deg,#63e6b0,#19a88c 45%,#7c4de0)}
+#gdModsPanel .gdGeodeInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#gdModsPanel .gdGeodeNameRow{display:flex;align-items:center;gap:9px;min-width:0}
+#gdModsPanel .gdGeodeName{font-family:GeodePusab,Impact,sans-serif;font-size:25px;line-height:1.1;letter-spacing:.02em;color:#fff;text-shadow:0 2px 0 #0009,1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeVersion{font-family:GeodePusab,Impact,sans-serif;font-size:16px;color:#70eb29;text-shadow:0 2px 0 #0008;letter-spacing:.03em;white-space:nowrap}
+#gdModsPanel .gdGeodeStar{width:18px;height:18px;flex-shrink:0;display:inline-flex}
+#gdModsPanel .gdGeodeStar svg{width:100%;height:100%;filter:drop-shadow(0 1px 0 #0008)}
+#gdModsPanel .gdGeodeAuthor{font-family:GeodePusab,Impact,sans-serif;font-size:14px;color:#ffd23f;letter-spacing:.035em;text-shadow:0 2px 0 #0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeDesc{font-size:12px;color:#b9aec8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeItemRight{display:flex;align-items:center;gap:14px;flex-shrink:0}
+#gdModsPanel .gdGeodeMetric{display:flex;align-items:center;gap:5px;font-family:GeodePusab,Impact,sans-serif;font-size:15px;color:#8ef14b;text-shadow:0 2px 0 #0009;white-space:nowrap}
+#gdModsPanel .gdGeodeGem{width:13px;height:17px;background:linear-gradient(135deg,#c8ffa0,#65e82c 45%,#199a16);clip-path:polygon(50% 0,100% 36%,82% 100%,18% 100%,0 36%);filter:drop-shadow(0 1px 0 #0008)}
+#gdModsPanel .gdGeodeSwitch{width:46px;height:25px;flex-shrink:0;border-radius:13px;border:2px solid #0a0810;background:#3b3444;position:relative;box-shadow:inset 0 2px 3px #0008,0 0 0 1px #8a8a8a55;cursor:pointer}
+#gdModsPanel .gdGeodeSwitch span{position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:linear-gradient(#fff,#c9c9c9);box-shadow:0 1px 2px #000a;transition:left .14s ease}
+#gdModsPanel .gdGeodeSwitch.is-on{background:#2f9e38}
+#gdModsPanel .gdGeodeSwitch.is-on span{left:23px}
+#gdModsPanel .gdGeodeBtn{font-family:GeodePusab,Impact,sans-serif;font-size:16px;letter-spacing:.04em;color:#fff;text-shadow:0 2px 0 #0008;padding:8px 18px;border-radius:7px;border:2px solid #fff;background:linear-gradient(#322d39,#1a171d);box-shadow:0 0 0 2px #060509,inset 0 2px 0 #ffffff16;white-space:nowrap}
+#gdModsPanel .gdGeodeBtn:hover{background:linear-gradient(#443c4e,#241f2a)}
+#gdModsPanel .gdGeodePill{font-family:GeodePusab,Impact,sans-serif;font-size:11px;letter-spacing:.05em;color:#9bf0a8;background:#14361d;border:1px solid #4e9a5c;border-radius:12px;padding:3px 8px;text-shadow:0 1px 0 #0008;white-space:nowrap}
+#gdModsPanel .gdGeodePill.is-off{color:#ffb3a8;background:#3a1b18;border-color:#9c4e44}
+#gdModsPanel .gdGeodeEmpty{display:flex;align-items:center;justify-content:center;min-height:140px;color:#9488a8;font-size:14px;border:2px dashed #3b2d5c;border-radius:8px;margin-top:6px}
+#gdModsPanel .gdGeodeFoot{position:relative;z-index:2;flex-shrink:0;height:60px;margin:0 -20px;background:url("${ASSET_BASE}img/mods-list-bottom.png") center bottom/100% 100% no-repeat;pointer-events:none}
+#gdModsPanel .gdGeodeBack{position:absolute;left:2.6vw;top:2.6vh;width:5.2vw;min-width:66px;max-width:104px;height:auto;z-index:4;filter:drop-shadow(0 6px 0 #0007);cursor:pointer}
+#gdModsPanel .gdGeodeBack svg{width:100%;height:100%}
+#gdModsPanel .gdGeodePageInfo{position:absolute;right:1.6vw;top:1.8vh;z-index:4;display:flex;align-items:center;gap:9px;font-family:GeodePusab,Impact,sans-serif;font-size:22px;letter-spacing:.03em;color:#ffd95e;text-shadow:0 2px 0 #0009,1px 1px 0 #000;white-space:nowrap}
+#gdModsPanel .gdGeodePageInfo i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#b8ffff,#19d7e8 50%,#078b9e);box-shadow:0 0 0 2px #063c44,0 2px 0 #0008}
+#gdModsPanel .gdGeodeSide{position:absolute;left:2.6vw;top:66%;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;gap:18px}
+#gdModsPanel .gdGeodeCircle{width:60px;height:60px;border-radius:50%;border:2px solid #f2f2f2;background:radial-gradient(circle at 35% 30%,#4b4455,#26212c 65%,#161219);box-shadow:0 0 0 2px #07060a,0 5px 0 #0007,inset 0 2px 0 #ffffff1c;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#gdModsPanel .gdGeodeCircle:hover{background:radial-gradient(circle at 35% 30%,#5c5368,#302938 65%,#1b1620)}
+#gdModsPanel .gdGeodeCircle img,#gdModsPanel .gdGeodeCircle svg{width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 2px 0 #0008)}
+`;
     document.head.appendChild(style);
     try {
-      if (document.fonts && document.fonts.load) document.fonts.load('12px ScSans').catch(function () {});
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('16px GeodePusab').catch(function () {});
+        document.fonts.load('14px GeodeUbuntu').catch(function () {});
+      }
     } catch (e) {}
-
+    var detailStyle = document.createElement('style');
+    detailStyle.textContent = `
+#gdModsPanel .gdGeodeDetailFrame{width:min(1000px,78vw);height:min(780px,87vh);display:flex;flex-direction:row;padding:0;background:#28262c;border:4px solid #fff;border-radius:8px;overflow:visible}
+#gdModsPanel .gdGeodeDetailFrame:before,#gdModsPanel .gdGeodeDetailFrame:after,#gdModsPanel .gdGeodeSettingsFrame:before,#gdModsPanel .gdGeodeSettingsFrame:after{display:none}
+#gdModsPanel .gdGeodeCloseDetail{position:absolute;left:-38px;top:-48px;width:80px;height:80px;border-radius:50%;border:3px solid #e9e9e9;background:radial-gradient(circle at 34% 28%,#4c4651,#262229 68%,#141116);box-shadow:0 0 0 3px #07060a,0 6px 0 #0008;display:flex;align-items:center;justify-content:center;z-index:5}
+#gdModsPanel .gdGeodeCloseDetail img{width:52px;height:52px;filter:drop-shadow(0 2px 0 #0008)}
+#gdModsPanel .gdGeodeDetailLeft{width:min(380px,38%);flex-shrink:0;display:flex;flex-direction:column;gap:13px;padding:60px 18px 18px;background:#252329;border-right:2px solid #111014;border-radius:4px 0 0 4px;overflow:auto;scrollbar-width:thin;scrollbar-color:#5e4d73 #1b191e}
+#gdModsPanel .gdGeodeDetailHead{display:flex;align-items:center;gap:13px;min-width:0}
+#gdModsPanel .gdGeodeDetailName{font-family:GeodePusab,Impact,sans-serif;font-size:26px;line-height:1;color:#fff;letter-spacing:.02em;text-shadow:0 2px 0 #0009,1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeDetailAuthor{font-family:GeodePusab,Impact,sans-serif;font-size:13px;color:#ffd23f;letter-spacing:.035em;text-shadow:0 2px 0 #0009;margin-top:5px}
+#gdModsPanel .gdGeodeDetailId{font-size:11px;color:#8f8898;margin-top:-4px}
+#gdModsPanel .gdGeodeStatPanel{display:flex;flex-direction:column;gap:9px;padding:11px 12px;background:#1b191e;border-radius:4px;box-shadow:inset 0 0 0 1px #0a090c}
+#gdModsPanel .gdGeodeStat{display:flex;align-items:center;gap:8px;font-family:GeodePusab,Impact,sans-serif;font-size:12px;letter-spacing:.035em;color:#d8d2df;text-shadow:0 1px 0 #0008;white-space:nowrap}
+#gdModsPanel .gdGeodeStat svg{width:16px;height:16px;flex-shrink:0}
+#gdModsPanel .gdGeodeStat span{overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeStat b{margin-left:auto;font-family:GeodeUbuntu,sans-serif;font-weight:700;font-size:15px;color:#fff;text-shadow:none;letter-spacing:0}
+#gdModsPanel .gdGeodeDetailState{font-family:GeodePusab,Impact,sans-serif;font-size:10px;letter-spacing:.05em;text-align:center;color:#77d989;text-shadow:0 1px 0 #0008}
+#gdModsPanel .gdGeodeLabel{font-family:GeodePusab,Impact,sans-serif;font-size:11px;letter-spacing:.06em;color:#b9b2c1;text-shadow:0 1px 0 #0008;margin-bottom:5px}
+#gdModsPanel .gdGeodeTags{display:flex;gap:5px;flex-wrap:wrap}
+#gdModsPanel .gdGeodeTag{font-family:GeodePusab,Impact,sans-serif;font-size:10px;letter-spacing:.04em;padding:4px 7px;border-radius:3px;border:1px solid #ffffff2e;color:#fff;text-shadow:0 1px 0 #0007;background:#4a3d58}
+#gdModsPanel .gdGeodeTag.is-p{background:#6d4f8e}
+#gdModsPanel .gdGeodeTag.is-g{background:#3f7d55}
+#gdModsPanel .gdGeodeTag.is-b{background:#41668f}
+#gdModsPanel .gdGeodeManage{margin-top:auto;display:flex;flex-direction:column;gap:5px}
+#gdModsPanel .gdGeodeManageRow{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#gdModsPanel .gdGeodeBlueButton{display:inline-flex;align-items:center;gap:7px;font-family:GeodePusab,Impact,sans-serif;font-size:15px;letter-spacing:.04em;color:#fff;text-shadow:0 2px 0 #0008;padding:8px 14px;border-radius:6px;border:2px solid #dff3ff;background:linear-gradient(#3aa8f7,#176bd6);box-shadow:0 0 0 2px #061a2c,inset 0 2px 0 #ffffff4d;white-space:nowrap}
+#gdModsPanel .gdGeodeBlueButton:hover{background:linear-gradient(#54b8ff,#207adf)}
+#gdModsPanel .gdGeodeBlueButton:disabled{opacity:.55;cursor:wait}
+#gdModsPanel .gdGeodeDetailRight{flex:1;min-width:0;display:flex;flex-direction:column;padding:14px 16px 16px 10px;gap:10px}
+#gdModsPanel .gdGeodeDetailTabs{display:flex;gap:9px;flex-shrink:0;padding-left:2px}
+#gdModsPanel .gdGeodeDetailTab{display:flex;align-items:center;gap:7px;font-family:GeodePusab,Impact,sans-serif;font-size:15px;letter-spacing:.03em;color:#fff;text-shadow:0 2px 0 #0008;border:2px solid #e9e9e9;border-radius:16px;background:linear-gradient(#242128,#151318);box-shadow:0 0 0 2px #060509,inset 0 2px 0 #ffffff15;padding:7px 14px}
+#gdModsPanel .gdGeodeDetailTab:hover{background:linear-gradient(#35313a,#1d1a20)}
+#gdModsPanel .gdGeodeDetailTab.is-active{background:linear-gradient(#d6d2da,#b6b0bd);color:#242128;text-shadow:0 1px 0 #ffffff66;box-shadow:0 0 0 2px #060509,inset 0 2px 0 #fff}
+#gdModsPanel .gdGeodeDetailTab svg{width:18px;height:18px}
+#gdModsPanel .gdGeodeDetailContent{flex:1;min-height:0;overflow:auto;padding:24px 28px;background:#1e1c21;border-radius:4px;box-shadow:inset 0 0 0 1px #0b0a0e;color:#d4cfda;font-size:14px;line-height:1.55;scrollbar-width:thin;scrollbar-color:#5e4d73 #1e1c21}
+#gdModsPanel .gdGeodeDetailContent::-webkit-scrollbar{width:9px}
+#gdModsPanel .gdGeodeDetailContent::-webkit-scrollbar-thumb{background:#5e4d73;border-radius:5px}
+#gdModsPanel .gdGeodeDetailContent h1{font-family:GeodeUbuntu,sans-serif;font-size:33px;font-weight:700;line-height:1.15;letter-spacing:0;color:#fff;margin:0 0 10px;text-shadow:none}
+#gdModsPanel .gdGeodeDetailContent h2{font-family:GeodeUbuntu,sans-serif;font-size:23px;font-weight:700;line-height:1.25;color:#fff;margin:19px 0 6px;text-shadow:none}
+#gdModsPanel .gdGeodeDetailContent hr{border:0;border-top:1px solid #ffffff2b;margin:12px 0 17px}
+#gdModsPanel .gdGeodeDetailContent p{margin:0 0 11px}
+#gdModsPanel .gdGeodeDetailContent ul{margin:0 0 12px 19px;padding:0}
+#gdModsPanel .gdGeodeDetailContent li{margin:3px 0}
+#gdModsPanel .gdGeodeDetailContent b{color:#fff}
+#gdModsPanel .gdGeodeNote{font-size:12px;color:#8e8897;border-top:1px solid #ffffff1c;padding-top:10px;margin-top:16px}
+#gdModsPanel .gdGeodeAboutFrame{width:min(680px,calc(100vw - 48px));height:auto;max-height:min(620px,calc(100vh - 80px));padding:0;display:flex;flex-direction:column;background:#28262c}
+#gdModsPanel .gdGeodeAboutHead{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:2px solid #111014;background:#252329}
+#gdModsPanel .gdGeodeAboutHead img{width:44px;height:44px;filter:drop-shadow(0 3px 0 #0008)}
+#gdModsPanel .gdGeodeAboutTitle{font-family:GeodePusab,Impact,sans-serif;font-size:23px;color:#fff;text-shadow:0 2px 0 #0009;letter-spacing:.03em}
+#gdModsPanel .gdGeodeAboutSub{font-size:11px;color:#9d93ab;margin-top:2px}
+#gdModsPanel .gdGeodeAboutBody{overflow:auto;padding:18px 22px 22px;color:#cfc7d8;font-size:14px;line-height:1.55}
+#gdModsPanel .gdGeodeAboutBody h3{font-family:GeodePusab,Impact,sans-serif;font-size:18px;font-weight:400;color:#fff;margin:15px 0 5px;text-shadow:0 2px 0 #0008}
+#gdModsPanel .gdGeodeAboutBody p{margin:0 0 10px}
+#gdModsPanel .gdGeodeAboutBody ul{margin:0 0 12px 19px;padding:0}
+#gdModsPanel .gdGeodeAboutActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#gdModsPanel .gdGeodeSettingsFrame{width:min(980px,78vw);height:min(780px,87vh);padding:0;background:#191125;overflow:hidden;border-radius:12px}
+#gdModsPanel .gdGeodeSettingsHead{display:flex;align-items:center;gap:11px;padding:12px 16px;border-bottom:2px solid #0a0810;background:linear-gradient(#2a2138,#1d152a);flex-shrink:0}
+#gdModsPanel .gdGeodeSettingsHead .gdGeodeLogo{width:42px;height:42px;border-radius:8px}
+#gdModsPanel .gdGeodeSettingsHead .gdGeodeLogo svg{width:25px;height:25px}
+#gdModsPanel .gdGeodeRoundBack{width:38px;height:38px;flex-shrink:0;border-radius:50%;border:2px solid #fff;background:linear-gradient(#3b3446,#211c28);box-shadow:0 0 0 2px #060509,inset 0 2px 0 #ffffff16;display:flex;align-items:center;justify-content:center}
+#gdModsPanel .gdGeodeRoundBack:hover{background:linear-gradient(#4c4358,#2a2433)}
+#gdModsPanel .gdGeodeSettingsTitleWrap{min-width:0;flex:1}
+#gdModsPanel .gdGeodeSettingsTitle{font-family:GeodePusab,Impact,sans-serif;font-size:21px;color:#fff;text-shadow:0 2px 0 #0009;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdGeodeSettingsSub{font-size:11px;color:#9d93ab;margin-top:1px}
+#gdModsPanel .gdGeodeCloseSmall{width:38px;height:38px;flex-shrink:0;border-radius:8px;border:2px solid #c9a1a1;background:linear-gradient(#6c2626,#421717);box-shadow:0 0 0 2px #060509,inset 0 2px 0 #ffffff1a;display:flex;align-items:center;justify-content:center}
+#gdModsPanel .gdGeodeCloseSmall svg{width:20px;height:20px}
+#gdModsPanel .gdGeodeSettingsBody{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px;scrollbar-width:thin;scrollbar-color:#6a5488 #120d1c}
+#gdModsPanel .gdGeodeSettingsBody::-webkit-scrollbar{width:9px}
+#gdModsPanel .gdGeodeSettingsBody::-webkit-scrollbar-thumb{background:#6a5488;border-radius:5px}
+#gdModsPanel .gdGeodeLead{color:#a99cbb;font-size:12.5px;margin:0 0 12px}
+#gdModsPanel .gdGeodeSetting{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;margin-bottom:8px;background:#1e1926;border-radius:6px;box-shadow:inset 0 0 0 1px #0007}
+#gdModsPanel .gdGeodeSetting .copy{min-width:0}
+#gdModsPanel .gdGeodeSetting strong{display:block;font-family:GeodePusab,Impact,sans-serif;font-size:14px;letter-spacing:.02em;color:#fff;text-shadow:0 1px 0 #0008;font-weight:400}
+#gdModsPanel .gdGeodeSetting small{display:block;color:#9d92ad;font-size:11px;margin-top:2px}
+#gdModsPanel .gdGeodeSliderRow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;align-items:center;padding:12px 14px;margin-bottom:8px;background:#1e1926;border-radius:6px;box-shadow:inset 0 0 0 1px #0007}
+#gdModsPanel .gdGeodeSliderRow label{font-family:GeodePusab,Impact,sans-serif;font-size:14px;letter-spacing:.02em;color:#fff;text-shadow:0 1px 0 #0008}
+#gdModsPanel .gdGeodeSliderRow>span{font-family:GeodeUbuntu,sans-serif;font-weight:700;font-size:16px;color:#8ef14b}
+#gdModsPanel .gdGeodeSliderRow input{grid-column:1/-1;margin-top:6px}
+#gdModsPanel input[type=checkbox]{appearance:none;-webkit-appearance:none;width:46px;height:25px;flex-shrink:0;margin:0;border-radius:13px;border:2px solid #0a0810;background:radial-gradient(circle at 12px 50%,#fff 0 7px,transparent 7.5px),#3b3444;box-shadow:inset 0 2px 3px #0008,0 0 0 1px #8a8a8a55;cursor:pointer}
+#gdModsPanel input[type=checkbox]:checked{background:radial-gradient(circle at 31px 50%,#fff 0 7px,transparent 7.5px),#2f9e38}
+#gdModsPanel input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:8px;border-radius:4px;background:#3a2d4d;outline:none;margin:0;cursor:pointer}
+#gdModsPanel input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#eaffd9,#8ef14b 55%,#3e9e24);border:2px solid #0a0810;box-shadow:0 2px 3px #0008}
+#gdModsPanel input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#8ef14b;border:2px solid #0a0810}
+#gdModsPanel .gdGeodePresets{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+#gdModsPanel .gdGeodePresets button{font-family:GeodePusab,Impact,sans-serif;font-size:13px;color:#e7ddf1;padding:5px 9px;border-radius:5px;border:1px solid #4d3a68;background:#221a30;box-shadow:inset 0 1px 0 #ffffff14}
+#gdModsPanel .gdGeodePresets button:hover{background:#322447;border-color:#a893b9}
+#gdModsPanel .gdGeodeStatsRow{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-top:8px;border-radius:6px;background:#15111e;color:#a99cbb;font-size:12px}
+#gdModsPanel .gdGeodeStatsRow b{color:#fff;font-size:14px}
+#gdModsPanel .gdGeodeAddRow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+#gdModsPanel .gdGeodeAddRow .gdModsTextInput{flex:1;min-width:180px}
+#gdModsPanel .gdModsTextInput{min-height:34px;padding:7px 9px;border:2px solid #0a0810;border-radius:5px;background:#15111e;color:#eee6ff;font:13px/1.4 GeodeUbuntu,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text;outline:none;position:relative;box-shadow:inset 0 2px 3px #0006}
+#gdModsPanel .gdModsTextInput:focus{border-color:#a893b9;box-shadow:inset 0 2px 3px #0006,0 0 0 1px #a893b955}
+#gdModsPanel .gdModsTextPlaceholder{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#756a8f;pointer-events:none;white-space:nowrap;font-family:GeodeUbuntu,sans-serif}
+#gdModsPanel .gdGeodeSearchField{min-height:0;height:100%;flex:1;padding:0;border:0;background:none;box-shadow:none;font-family:GeodePusab,Impact,sans-serif;font-size:23px;color:#e4d9ef;letter-spacing:.02em}
+#gdModsPanel .gdGeodeSearchField:focus{border:0;box-shadow:none}
+#gdModsPanel .gdGeodeSearchField .gdModsTextPlaceholder{position:static;transform:none;color:#c9bad8;opacity:.85;font-family:GeodePusab,Impact,sans-serif;font-size:23px;letter-spacing:.02em}
+#gdModsPanel .gdGeodeRecent{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:8px 0}
+#gdModsPanel .gdGeodeRecent button{font-family:GeodeUbuntu,sans-serif;font-size:11px;padding:3px 7px;border-radius:4px;border:1px solid #4d3a68;background:#221a30;color:#e1d5ef}
+#gdModsPanel .gdModsRecentLabel{font-size:11px;color:#8f84a3;margin-right:3px}
+#gdModsPanel .gdModsList{display:flex;flex-direction:column;gap:5px;max-height:28vh;overflow:auto;margin-top:6px;border-top:1px solid #2c2044;padding-top:7px;scrollbar-width:thin}
+#gdModsPanel .gdModsList.is-empty,#gdModsPanel .gdModsDetail.is-empty,#gdModsPanel .gdModsMuted{color:#8c80a4;padding:8px 0;font-size:12px}
+#gdModsPanel .gdModsSong{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;background:#1e1926;box-shadow:inset 0 0 0 1px #0007}
+#gdModsPanel .gdModsSong.is-selected{background:#291f3a;box-shadow:inset 0 0 0 2px #a893b9}
+#gdModsPanel .gdModsSongMain{min-width:0}
+#gdModsPanel .gdModsSongName{color:#eee6ff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsPanel .gdModsSongMeta{color:#9488ad;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(440px,48vw)}
+#gdModsPanel .gdModsSongActions{display:flex;gap:4px;flex-shrink:0}
+#gdModsPanel .gdModsSongActions button,#gdModsPanel .gdModsRow button,#gdModsPanel .gdModsDetail button{font-family:GeodeUbuntu,sans-serif;font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid #4d3a68;background:#221a30;color:#e1d5ef;box-shadow:none;text-shadow:none}
+#gdModsPanel .gdModsSongActions button:hover,#gdModsPanel .gdModsRow button:hover,#gdModsPanel .gdModsDetail button:hover{background:#322447;border-color:#a893b9}
+#gdModsPanel .gdModsRow{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}
+#gdModsPanel .gdModsRow .gdModsPrimary{background:#2e6fb0;border-color:#5aa7ea;color:#eaf6ff}
+#gdModsPanel .gdModsDetail{margin-top:9px;padding:10px;border-radius:6px;background:#1a1522;box-shadow:inset 0 0 0 1px #33264a}
+#gdModsPanel .gdModsDetailHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+#gdModsPanel .gdModsDetailHead strong{color:#fff;font-size:13px}
+#gdModsPanel .gdModsDetail p{color:#9f93b8;font-size:11px;margin:4px 0 7px}
+#gdModsPanel .gdModsChips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+#gdModsPanel .gdModsChip{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border:1px solid #4a376b;border-radius:4px;background:#201635;color:#d6c7f0;font-size:10px}
+#gdModsPanel .gdModsChip button{border:0!important;background:transparent!important;padding:0 2px!important;color:#ff9f9f!important;font-size:12px!important}
+#gdModsPanel .gdModsDetailActions{margin-bottom:0}
+#gdModsPanel .gdModsDetail button.is-danger{color:#ffb7b7;border-color:#5d3939}
+#gdModsPanel #gdModsStatus{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:8;max-width:70vw;padding:6px 12px;border:1px solid #a893b9;border-radius:5px;background:#120d1acc;color:#f0e9f7;font:12px GeodeUbuntu,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#gdModsPanel #gdModsStatus:empty{display:none}
+#gdModsPanel #gdModsStatus.is-error{color:#ffb0b0;border-color:#b05f5f}
+#gdModsFps{position:fixed;left:12px;top:52px;z-index:60;padding:3px 6px;border-radius:4px;background:#0009;color:#9be3a9;font:11px/1.3 GeodeUbuntu,monospace;pointer-events:none;text-shadow:0 1px 1px #000}
+#gdModsFps[hidden]{display:none!important}
+#gdModsToast{position:fixed;left:50%;bottom:16px;z-index:90;transform:translate(-50%,10px);max-width:80vw;padding:7px 11px;border:2px solid #a893b9;border-radius:6px;background:#171120ee;color:#efe6fb;font:12px GeodeUbuntu,sans-serif;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gdModsToast.is-open{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1100px){
+  #gdModsPanel .gdGeodeSide{display:none}
+  #gdModsPanel .gdGeodeBack{width:68px;height:54px;left:10px;top:12px}
+  #gdModsPanel .gdGeodePageInfo{font-size:16px;right:14px;top:12px}
+  #gdModsPanel .gdGeodeFrame{width:calc(100vw - 40px)}
+  #gdModsPanel .gdGeodeFrame:before,#gdModsPanel .gdGeodeFrame:after{display:none}
+  #gdModsPanel .gdGeodeDetailFrame{width:calc(100vw - 64px)}
+}
+@media (max-width:820px){
+  #gdModsPanel .gdGeodeBack,#gdModsPanel .gdGeodePageInfo{display:none!important}
+  #gdModsPanel .gdGeodeView{padding:8px}
+  #gdModsPanel .gdGeodeFrame{width:calc(100vw - 16px);height:calc(100vh - 20px);padding:0 10px;border-width:2px}
+  #gdModsPanel .gdGeodeFrame:before,#gdModsPanel .gdGeodeFrame:after{display:none}
+  #gdModsPanel .gdGeodeTopArt{display:none}
+  #gdModsPanel .gdGeodeTabs{gap:5px;margin-bottom:7px}
+  #gdModsPanel .gdGeodeTab{height:42px;font-size:12px;gap:5px;border-width:1.5px;border-radius:6px}
+  #gdModsPanel .gdGeodeTab img,#gdModsPanel .gdGeodeTab svg{width:17px;height:17px}
+  #gdModsPanel .gdGeodeSearchWrap{height:44px;padding:0 10px}
+  #gdModsPanel .gdGeodeSearchField,#gdModsPanel .gdGeodeSearchField .gdModsTextPlaceholder{font-size:16px}
+  #gdModsPanel .gdGeodeSquare{width:44px;height:44px}
+  #gdModsPanel .gdGeodeItem{flex-wrap:wrap;gap:10px;padding:9px}
+  #gdModsPanel .gdGeodeLogo{width:46px;height:46px}
+  #gdModsPanel .gdGeodeName{font-size:19px}
+  #gdModsPanel .gdGeodeItemRight{width:100%;justify-content:flex-end;gap:9px}
+  #gdModsPanel .gdGeodeMetric{margin-right:auto}
+  #gdModsPanel .gdGeodeDesc{display:none}
+  #gdModsPanel .gdGeodeFoot{height:42px;margin:0 -10px}
+  #gdModsPanel .gdGeodeDetailFrame{width:calc(100vw - 16px);height:calc(100vh - 20px);flex-direction:column;border-width:2px}
+  #gdModsPanel .gdGeodeCloseDetail{width:56px;height:56px;left:6px;top:6px;border-width:2px;z-index:6}
+  #gdModsPanel .gdGeodeCloseDetail img{width:36px;height:36px}
+  #gdModsPanel .gdGeodeDetailLeft{width:100%;max-height:42%;padding:10px 12px;border-right:0;border-bottom:2px solid #111014;border-radius:2px 2px 0 0}
+  #gdModsPanel .gdGeodeDetailHead{padding-left:56px}
+  #gdModsPanel .gdGeodeDetailName{font-size:21px}
+  #gdModsPanel .gdGeodeDetailRight{padding:8px}
+  #gdModsPanel .gdGeodeDetailTab{font-size:12px;padding:5px 9px}
+  #gdModsPanel .gdGeodeDetailContent{padding:14px}
+  #gdModsPanel .gdGeodeDetailContent h1{font-size:26px}
+  #gdModsPanel .gdGeodeManage{margin-top:2px}
+  #gdModsPanel .gdGeodeSettingsFrame{width:calc(100vw - 16px);height:calc(100vh - 20px);border-width:2px}
+  #gdModsPanel .gdGeodeSettingsBody{padding:10px}
+  #gdModsPanel .gdGeodeSetting{padding:9px 10px}
+  #gdModsPanel .gdGeodeAboutFrame{width:calc(100vw - 16px);max-height:calc(100vh - 20px)}
+}
+`;
+    document.head.appendChild(detailStyle);
     var button = document.createElement('button');
     button.id = 'gdModsBtn';
+    button.setAttribute('data-noscramble', '');
     button.type = 'button';
     button.innerHTML = '<span class="gdModsBtnGem" aria-hidden="true"></span><span class="gdModsBtnLabel">Geode</span>';
     button.title = 'Geode web mods (F8)';
@@ -1387,129 +1895,287 @@
     panelElement = document.createElement('section');
     panelElement.id = 'gdModsPanel';
     panelElement.hidden = true;
+    panelElement.setAttribute('data-noscramble', '');
     panelElement.tabIndex = -1;
     panelElement.setAttribute('role', 'dialog');
-    panelElement.setAttribute('aria-modal', 'false');
+    panelElement.setAttribute('aria-modal', 'true');
     panelElement.setAttribute('aria-label', 'Geode web mods');
     panelElement.innerHTML = [
-      '<header class="gdModsHead">',
-        '<div class="gdModsBrand"><span class="gdModsGem" aria-hidden="true"></span><strong>Geode</strong><span class="gdModsVer">web mods \u00b7 v' + VERSION + '</span></div>',
-        '<div class="gdModsTabs" role="tablist" aria-label="Geode web mods">',
-          '<button type="button" class="gdModsTab is-active" data-gdmods-tab="download" role="tab" aria-selected="true">Download</button>',
-          '<button type="button" class="gdModsTab" data-gdmods-tab="jukebox" role="tab" aria-selected="false">Jukebox</button>',
-          '<button type="button" class="gdModsTab" data-gdmods-tab="qol" role="tab" aria-selected="false">QoLMod</button>',
-          '<button type="button" class="gdModsTab" data-gdmods-tab="about" role="tab" aria-selected="false">About</button>',
-        '</div>',
-        '<button type="button" class="gdModsClose" id="gdModsClose" aria-label="Close Geode mods">\u00d7</button>',
-      '</header>',
-      '<div class="gdModsBody">',
-        '<section class="gdModsPane" data-gdmods-pane="download">',
-          '<p class="gdModsLead">The mods ported to this browser build are listed below. They are built in and ready to configure.</p>',
-          '<div class="gdGeodeCards">',
-            '<article class="gdGeodeCard">',
-              '<div class="gdGeodeIcon gdGeodeIcon-audio" aria-hidden="true">JB</div>',
-              '<div class="gdGeodeInfo">',
-                '<div class="gdGeodeTitleRow"><strong>Jukebox</strong><span class="gdGeodeVersion">v' + VERSION + '</span><span class="gdGeodeBadge">Installed</span></div>',
-                '<p class="gdGeodeAuthor">Malt web port \u00b7 Audio</p>',
-                '<p class="gdGeodeDesc">Replace Newgrounds song downloads with your own MP3 library, stored in this browser.</p>',
-                '<div class="gdGeodeTags"><span>Newgrounds</span><span>MP3</span><span>IndexedDB</span></div>',
-              '</div>',
-              '<button type="button" class="gdGeodeAction" data-geode-open="jukebox">Configure</button>',
-            '</article>',
-            '<article class="gdGeodeCard">',
-              '<div class="gdGeodeIcon gdGeodeIcon-qol" aria-hidden="true">QoL</div>',
-              '<div class="gdGeodeInfo">',
-                '<div class="gdGeodeTitleRow"><strong>QoLMod</strong><span class="gdGeodeVersion">v' + VERSION + '</span><span class="gdGeodeBadge">Installed</span></div>',
-                '<p class="gdGeodeAuthor">Malt web port \u00b7 Gameplay</p>',
-                '<p class="gdGeodeDesc">Auto Retry, a 0.5\u00d7\u20133\u00d7 game-speed slider and an FPS / attempt overlay.</p>',
-                '<div class="gdGeodeTags"><span>Auto Retry</span><span>Speed</span><span>Overlay</span></div>',
-              '</div>',
-              '<button type="button" class="gdGeodeAction" data-geode-open="qol">Configure</button>',
-            '</article>',
-          '</div>',
-          '<p class="gdModsNote">Geode-style interface for the browser. Jukebox and QoLMod are native JavaScript ports; Windows .geode DLLs cannot run in the WASM build.</p>',
-        '</section>',
-        '<section class="gdModsPane" data-gdmods-pane="jukebox" hidden>',
-          '<p class="gdModsLead">Replace a Newgrounds song download with an MP3 from your library. Files stay in this browser.</p>',
-          '<div class="gdModsRow">',
-            '<button type="button" id="gdModsAddFile" class="gdModsPrimary">Add MP3\u2026</button>',
-            '<input id="gdModsFile" type="file" accept="audio/mpeg,.mp3" hidden>',
-            '<div id="gdModsUrl" class="gdModsTextInput" contenteditable="plaintext-only" role="textbox" aria-label="Song URL" spellcheck="false" data-placeholder="https://\u2026/song.mp3"></div>',
-            '<button type="button" id="gdModsAddUrl">Import URL</button>',
-          '</div>',
-          '<label class="gdModsRow" style="color:#999;font-size:10px"><input type="checkbox" id="gdModsJukeboxEnabled"> Replace Newgrounds downloads</label>',
-          '<div class="gdModsRecent" id="gdModsRecent" hidden></div>',
-          '<div class="gdModsList is-empty" id="gdModsList">Loading library\u2026</div>',
-          '<div class="gdModsDetail is-empty" id="gdModsDetail">Select a song to map it to a Newgrounds song ID.</div>',
-        '</section>',
-        '<section class="gdModsPane" data-gdmods-pane="qol" hidden>',
-          '<div class="gdModsSetting">',
-            '<div><label for="gdModsAutoRetry">Auto Retry</label><p>Restart automatically after the player explodes.</p></div>',
-            '<input type="checkbox" id="gdModsAutoRetry">',
-          '</div>',
-          '<div class="gdModsSetting gdModsSub">',
-            '<label for="gdModsRetryDelay">Retry delay</label><span id="gdModsRetryDelayVal">600 ms</span>',
-            '<input type="range" id="gdModsRetryDelay" min="150" max="2000" step="50">',
-          '</div>',
-          '<div class="gdModsSetting">',
-            '<div><label for="gdModsSpeed">Game speed</label><p>Scales the game clock. High values can make physics unstable.</p></div>',
-            '<span id="gdModsSpeedVal">1.0\u00d7</span>',
-          '</div>',
-          '<input type="range" id="gdModsSpeed" min="0.5" max="3" step="0.1" aria-label="Game speed">',
-          '<div class="gdModsRow gdModsSpeedRow">',
-            '<button type="button" data-speed="0.5">0.5\u00d7</button>',
-            '<button type="button" data-speed="1">1\u00d7</button>',
-            '<button type="button" data-speed="1.5">1.5\u00d7</button>',
-            '<button type="button" data-speed="2">2\u00d7</button>',
-            '<button type="button" data-speed="3">3\u00d7</button>',
-          '</div>',
-          '<div class="gdModsSetting">',
-            '<div><label for="gdModsOverlay">FPS &amp; attempts overlay</label><p>A small readout during play.</p></div>',
-            '<input type="checkbox" id="gdModsOverlay">',
-          '</div>',
-          '<div class="gdModsStats"><span>Session deaths <b id="gdModsDeaths">0</b></span><span>Attempt <b id="gdModsAttempt">\u2013</b></span></div>',
-          '<p class="gdModsNote">QoLMod web port: Auto Retry, speed control, FPS/attempt readout. Browser-native JavaScript, not a .geode DLL.</p>',
-        '</section>',
-        '<section class="gdModsPane" data-gdmods-pane="about" hidden>',
-          '<p><strong>Geode</strong> here is a Geode-style interface for mods ported natively into this web build. It is not the Geode mod loader and does not load .geode files.</p>',
-          '<ul style="margin:8px 0 0 18px;padding:0;color:#b3a5cc">',
-            '<li>Jukebox and QoLMod run as JavaScript with access to the page audio bridge, the network layer and the WASM instance.</li>',
-            '<li>Windows x64 .geode DLLs cannot run in the WASM build, so there is no external mod file to handle.</li>',
-            '<li>Custom songs are stored in IndexedDB in this browser.</li>',
-            '<li>Login, gjp2 and cloud-sync bodies are never inspected or redirected by mods.</li>',
-          '</ul>',
-          '<p class="gdModsNote">Developer API: <code>GDMods.on("sound", fn)</code>, <code>GDMods.native.wrapImport(name, fn)</code>, <code>GDMods.native.instance</code>.</p>',
-        '</section>',
+      '<div class="gdGeodeShade" aria-hidden="true"></div>',
+      '<button type="button" class="gdGeodeBack" id="gdGeodeBack" aria-label="Close Geode">',
+        '<svg viewBox="0 0 96 74" aria-hidden="true"><defs><linearGradient id="gdGeodeBackGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb3ef"/><stop offset="1" stop-color="#d34fce"/></linearGradient></defs><path d="M92 8 20 37l72 29z" fill="url(#gdGeodeBackGrad)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M92 8 20 37l72 29z" fill="none" stroke="#120716" stroke-width="2"/></svg>',
+      '</button>',
+      '<div class="gdGeodePageInfo" id="gdGeodePageInfo"><i aria-hidden="true"></i><span id="gdGeodePageInfoText">PAGE 1/1 (TOTAL 2)</span></div>',
+      '<div class="gdGeodeSide" id="gdGeodeSide">',
+        '<button type="button" class="gdGeodeCircle" id="gdGeodeSideInstalled" title="Installed mods">' + ICONS.folder + '</button>',
+        '<button type="button" class="gdGeodeCircle" id="gdGeodeSideSettings" title="About Geode"><img src="' + ASSET_BASE + 'img/settings.png" alt=""></button>',
+        '<button type="button" class="gdGeodeCircle" id="gdGeodeSideReload" title="Reload mods"><img src="' + ASSET_BASE + 'img/reload.png" alt=""></button>',
       '</div>',
-      '<footer class="gdModsFoot"><span id="gdModsStatus"></span><span class="gdModsHint">Tab \u2192 Geode \u00b7 F8</span></footer>'
+
+      '<div class="gdGeodeView" data-gd-view="browser">',
+        '<div class="gdGeodeFrame">',
+          '<div class="gdGeodeTopArt" aria-hidden="true"></div>',
+          '<div class="gdGeodeTabs" role="tablist" aria-label="Geode mods">',
+            '<button type="button" class="gdGeodeTab" data-gdmods-tab="installed" role="tab" aria-selected="false"><img src="' + ASSET_BASE + 'img/download.png" alt="">Installed</button>',
+            '<button type="button" class="gdGeodeTab" data-gdmods-tab="featured" role="tab" aria-selected="false">' + ICONS.star + 'Featured</button>',
+            '<button type="button" class="gdGeodeTab is-active" data-gdmods-tab="download" role="tab" aria-selected="true"><img src="' + ASSET_BASE + 'img/globe.png" alt="">Download</button>',
+            '<button type="button" class="gdGeodeTab" data-gdmods-tab="recent" role="tab" aria-selected="false">' + ICONS.clock + 'Recent</button>',
+          '</div>',
+          '<div class="gdGeodeSearchRow">',
+            '<div class="gdGeodeSearchWrap">',
+              '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="#d9cae7" stroke-width="2.4"/><path d="m15.2 15.2 5 5" stroke="#d9cae7" stroke-width="2.4" stroke-linecap="round"/></svg>',
+              '<div id="gdGeodeSearch"></div>',
+            '</div>',
+            '<button type="button" class="gdGeodeSquare" id="gdGeodeSort" title="Sort mods">' + ICONS.sort + '</button>',
+            '<button type="button" class="gdGeodeSquare" id="gdGeodeFilter" title="Filter mods">' + ICONS.filter + '</button>',
+            '<button type="button" class="gdGeodeSquare is-close" id="gdGeodeClose" title="Close Geode" aria-label="Close Geode">' + ICONS.close + '</button>',
+          '</div>',
+          '<div class="gdGeodeList" id="gdGeodeList"></div>',
+          '<div class="gdGeodeFoot" aria-hidden="true"></div>',
+        '</div>',
+      '</div>',
+
+      '<div class="gdGeodeView" data-gd-view="detail" hidden>',
+        '<div class="gdGeodeFrame gdGeodeDetailFrame" id="gdGeodeDetailFrame" data-gd-mod="jukebox">',
+          '<button type="button" class="gdGeodeCloseDetail" id="gdGeodeCloseDetail" aria-label="Back to mod list"><img src="' + ASSET_BASE + 'img/close.png" alt=""></button>',
+          '<div class="gdGeodeDetailLeft">',
+            '<div class="gdGeodeDetailHead"><span id="gdGeodeDetailLogo"></span><div style="min-width:0"><div class="gdGeodeDetailName" id="gdGeodeDetailName">Jukebox</div><div class="gdGeodeDetailAuthor" id="gdGeodeDetailAuthor">BY MALT WEB PORT</div></div></div>',
+            '<div class="gdGeodeDetailId" id="gdGeodeDetailId">(ID: malt.jukebox)</div>',
+            '<div class="gdGeodeStatPanel" id="gdGeodeStats"></div>',
+            '<div><div class="gdGeodeLabel">TAGS</div><div class="gdGeodeTags" id="gdGeodeDetailTags"></div></div>',
+            '<div class="gdGeodeManage">',
+              '<div class="gdGeodeLabel">MANAGE</div>',
+              '<div class="gdGeodeManageRow"><button type="button" class="gdGeodeBlueButton" id="gdGeodeSettingsBtn">SETTINGS</button><button type="button" class="gdGeodeSwitch is-on" id="gdGeodeDetailToggle" role="switch" aria-checked="true" aria-label="Toggle mod"><span></span></button></div>',
+              '<div class="gdGeodeDetailState" id="gdGeodeDetailState">INSTALLED AND ENABLED</div>',
+              '<div class="gdGeodeLabel" style="margin-top:8px">LINKS</div>',
+              '<div style="display:flex;gap:6px">',
+                '<button type="button" class="gdGeodeSquare" style="width:40px;height:36px" data-gd-link="https://geode-sdk.org" title="Geode SDK">' + ICONS.homepage + '</button>',
+                '<button type="button" class="gdGeodeSquare" style="width:40px;height:36px" data-gd-link="https://github.com/Ale7208/Geometry-Dash-Webport" title="Webport source">' + ICONS.github + '</button>',
+              '</div>',
+            '</div>',
+          '</div>',
+          '<div class="gdGeodeDetailRight">',
+            '<div class="gdGeodeDetailTabs" role="tablist" aria-label="Mod details">',
+              '<button type="button" class="gdGeodeDetailTab is-active" data-gd-detail-tab="description" role="tab" aria-selected="true">' + ICONS.chat + 'DESCRIPTION</button>',
+              '<button type="button" class="gdGeodeDetailTab" data-gd-detail-tab="changelog" role="tab" aria-selected="false">' + ICONS.changelog + 'CHANGELOG</button>',
+            '</div>',
+            '<div class="gdGeodeDetailContent" id="gdGeodeDetailContent"></div>',
+          '</div>',
+        '</div>',
+      '</div>',
+
+      '<div class="gdGeodeView" data-gd-view="settings" hidden>',
+        '<div class="gdGeodeFrame gdGeodeSettingsFrame">',
+          '<div class="gdGeodeSettingsHead">',
+            '<button type="button" class="gdGeodeRoundBack" id="gdGeodeSettingsBack" aria-label="Back to mod page">' + ICONS.back + '</button>',
+            '<span id="gdGeodeSettingsLogo"></span>',
+            '<div class="gdGeodeSettingsTitleWrap"><div class="gdGeodeSettingsTitle" id="gdGeodeSettingsTitle">Jukebox Settings</div><div class="gdGeodeSettingsSub" id="gdGeodeSettingsSub">Native web mod</div></div>',
+            '<button type="button" class="gdGeodeCloseSmall" id="gdGeodeSettingsClose" aria-label="Close Geode">' + ICONS.close + '</button>',
+          '</div>',
+          '<div class="gdGeodeSettingsBody">',
+            '<section data-gd-settings-pane="jukebox">',
+              '<p class="gdGeodeLead">Replace a Newgrounds song download with an MP3 from your library. Files stay in this browser.</p>',
+              '<div class="gdGeodeAddRow">',
+                '<button type="button" id="gdModsAddFile" class="gdGeodeBlueButton">ADD MP3\u2026</button>',
+                '<input id="gdModsFile" type="file" accept="audio/mpeg,.mp3" hidden>',
+                '<div id="gdModsUrl"></div>',
+                '<button type="button" id="gdModsAddUrl" class="gdGeodeBtn">IMPORT URL</button>',
+              '</div>',
+              '<label class="gdGeodeSetting"><div class="copy"><strong>Replace Newgrounds downloads</strong><small>Serve mapped MP3 bytes when the game requests a song ID.</small></div><input type="checkbox" id="gdModsJukeboxEnabled"></label>',
+              '<div class="gdGeodeRecent" id="gdModsRecent" hidden></div>',
+              '<div class="gdModsList is-empty" id="gdModsList">Loading library\u2026</div>',
+              '<div class="gdModsDetail is-empty" id="gdModsDetail">Select a song to map it to a Newgrounds song ID.</div>',
+            '</section>',
+            '<section data-gd-settings-pane="qol" hidden>',
+              '<label class="gdGeodeSetting"><div class="copy"><strong>QoLMod enabled</strong><small>Master switch for Auto Retry, speed and the overlay.</small></div><input type="checkbox" id="gdModsQolEnabled"></label>',
+              '<label class="gdGeodeSetting"><div class="copy"><strong>Auto Retry</strong><small>Restart automatically after the player explodes.</small></div><input type="checkbox" id="gdModsAutoRetry"></label>',
+              '<div class="gdGeodeSliderRow"><label for="gdModsRetryDelay">Retry delay</label><span id="gdModsRetryDelayVal">600 ms</span><input type="range" id="gdModsRetryDelay" min="150" max="2000" step="50"></div>',
+              '<div class="gdGeodeSliderRow"><label for="gdModsSpeed">Game speed</label><span id="gdModsSpeedVal">1.0\u00d7</span><input type="range" id="gdModsSpeed" min="0.5" max="3" step="0.1" aria-label="Game speed"></div>',
+              '<div class="gdGeodePresets"><button type="button" data-speed="0.5">0.5\u00d7</button><button type="button" data-speed="1">1\u00d7</button><button type="button" data-speed="1.5">1.5\u00d7</button><button type="button" data-speed="2">2\u00d7</button><button type="button" data-speed="3">3\u00d7</button></div>',
+              '<label class="gdGeodeSetting"><div class="copy"><strong>FPS &amp; attempts overlay</strong><small>A small readout during play.</small></div><input type="checkbox" id="gdModsOverlay"></label>',
+              '<div class="gdGeodeStatsRow"><span>Session deaths <b id="gdModsDeaths">0</b></span><span>Attempt <b id="gdModsAttempt">\u2013</b></span></div>',
+              '<p class="gdGeodeLead" style="margin-top:10px">QoLMod web port: Auto Retry, speed control, FPS/attempt readout. Browser-native JavaScript, not a .geode DLL.</p>',
+            '</section>',
+          '</div>',
+        '</div>',
+      '</div>',
+
+      '<div class="gdGeodeView" data-gd-view="about" hidden>',
+        '<div class="gdGeodeFrame gdGeodeAboutFrame">',
+          '<div class="gdGeodeAboutHead">',
+            '<img src="' + ASSET_BASE + 'img/geode-logo-color.png" alt="">',
+            '<div style="flex:1;min-width:0"><div class="gdGeodeAboutTitle">GEODE</div><div class="gdGeodeAboutSub">Geode-style mod menu for the web \u00b7 v' + VERSION + '</div></div>',
+            '<button type="button" class="gdGeodeCloseSmall" id="gdGeodeAboutClose" aria-label="Close about">' + ICONS.close + '</button>',
+          '</div>',
+          '<div class="gdGeodeAboutBody">',
+            '<p>This menu is styled after the real Geode mod loader. It manages native JavaScript ports that are built into this page.</p>',
+            '<h3>What this is</h3>',
+            '<ul><li>Jukebox and QoLMod run against the page audio bridge, network layer and WASM instance.</li><li>Windows x64 .geode DLLs cannot run in the WASM build, so there is no external mod file to handle.</li><li>Custom songs stay in IndexedDB in this browser.</li><li>Login, gjp2 and cloud-sync bodies are never inspected by mods.</li></ul>',
+            '<h3>Shortcuts</h3>',
+            '<p><b>F8</b> opens or closes this menu. <b>Esc</b> goes back one page, then closes the menu.</p>',
+            '<h3>Developer API</h3>',
+            '<p><code>GDMods.on("sound", fn)</code>, <code>GDMods.native.wrapImport(name, fn)</code>, <code>GDMods.native.instance</code>.</p>',
+            '<div class="gdGeodeAboutActions"><button type="button" class="gdGeodeBlueButton" data-gd-about-jukebox>JUKEBOX SETTINGS</button><button type="button" class="gdGeodeBlueButton" data-gd-about-qol>QOLMOD SETTINGS</button></div>',
+            '<p class="gdGeodeNote">Geode is a separate project by the Geode SDK team. This is an independent browser interface, not the Geode loader.</p>',
+          '</div>',
+        '</div>',
+      '</div>',
+
+      '<div id="gdModsStatus" role="status" aria-live="polite"></div>'
     ].join('');
     document.body.appendChild(panelElement);
+
     setupTextField(document.getElementById('gdModsUrl'), {
       placeholder: 'https://\u2026/song.mp3',
       ariaLabel: 'Song URL'
     });
-
+    var searchField = document.getElementById('gdGeodeSearch');
+    setupTextField(searchField, {
+      placeholder: 'Search Mods',
+      ariaLabel: 'Search mods'
+    });
+    searchField.classList.add('gdGeodeSearchField');
     var fps = document.createElement('div');
     fps.id = 'gdModsFps';
+    fps.setAttribute('data-noscramble', '');
     fps.hidden = true;
     document.body.appendChild(fps);
     overlayElement = fps;
 
     var toast = document.createElement('div');
     toast.id = 'gdModsToast';
+    toast.setAttribute('data-noscramble', '');
     toast.setAttribute('role', 'status');
     toast.setAttribute('aria-live', 'polite');
     document.body.appendChild(toast);
 
-    /* Tabs and close. */
     panelElement.addEventListener('click', function (event) {
-      var geodeOpen = event.target.closest('[data-geode-open]');
-      if (geodeOpen) { showTab(geodeOpen.getAttribute('data-geode-open')); return; }
-      var tab = event.target.closest('[data-gdmods-tab]');
+      var target = event.target;
+
+      var toggle = target.closest('[data-gd-toggle]');
+      if (toggle) {
+        var toggleId = toggle.getAttribute('data-gd-toggle');
+        setModEnabled(toggleId, !isModEnabled(toggleId));
+        event.stopPropagation();
+        return;
+      }
+      if (target.closest('#gdGeodeDetailToggle')) {
+        if (uiState.mod) setModEnabled(uiState.mod, !isModEnabled(uiState.mod));
+        return;
+      }
+
+      var tab = target.closest('[data-gdmods-tab]');
       if (tab) { showTab(tab.getAttribute('data-gdmods-tab')); return; }
-      if (event.target.closest('#gdModsClose')) { closePanel(); return; }
+
+      var row = target.closest('#gdGeodeList [data-gd-mod]');
+      if (row) { openMod(row.getAttribute('data-gd-mod')); return; }
+
+      var detailTab = target.closest('[data-gd-detail-tab]');
+      if (detailTab) {
+        uiState.detailTab = detailTab.getAttribute('data-gd-detail-tab');
+        renderDetailView();
+        return;
+      }
+
+      if (target.closest('#gdGeodeBack') || target.closest('#gdGeodeClose')) { closePanel(); return; }
+      if (target.closest('#gdGeodeCloseDetail')) { showView('browser'); return; }
+      if (target.closest('#gdGeodeSettingsBtn')) { openSettings(uiState.mod || 'jukebox'); return; }
+      if (target.closest('#gdGeodeSettingsBack')) { openMod(uiState.mod || 'jukebox'); return; }
+      if (target.closest('#gdGeodeSettingsClose')) { closePanel(); return; }
+      if (target.closest('#gdGeodeSideInstalled')) { showTab('installed'); return; }
+      if (target.closest('#gdGeodeSideSettings')) { showView('about'); return; }
+      if (target.closest('#gdGeodeSideReload')) {
+        refreshSongs().then(function () {
+          renderRecent();
+          renderDetail();
+          renderModList();
+          setStatus('Mod list refreshed.');
+        }).catch(function (error) {
+          setStatus(error.message || String(error), true);
+        });
+        return;
+      }
+      if (target.closest('#gdGeodeAboutClose')) { showView('browser'); return; }
+      if (target.closest('[data-gd-about-jukebox]')) { openSettings('jukebox'); return; }
+      if (target.closest('[data-gd-about-qol]')) { openSettings('qol'); return; }
+
+      var link = target.closest('[data-gd-link]');
+      if (link) {
+        try { window.open(link.getAttribute('data-gd-link'), '_blank', 'noopener'); } catch (e) {}
+        return;
+      }
     });
 
+    document.getElementById('gdGeodeSort').addEventListener('click', function () {
+      uiState.sort = uiState.sort === 'name' ? 'order' : 'name';
+      renderModList();
+      setStatus(uiState.sort === 'name' ? 'Sorted by name.' : 'Sorted by default order.');
+    });
+
+    document.getElementById('gdGeodeFilter').addEventListener('click', function () {
+      var order = ['all', 'enabled', 'disabled'];
+      uiState.filter = order[(order.indexOf(uiState.filter) + 1) % order.length];
+      renderModList();
+      setStatus('Filter: ' + uiState.filter + '.');
+    });
+
+    searchField.addEventListener('input', function () {
+      uiState.query = getTextFieldValue(searchField);
+      renderModList();
+    });
+    searchField.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      var first = document.querySelector('#gdGeodeList [data-gd-mod]');
+      if (first) openMod(first.getAttribute('data-gd-mod'));
+    });
+
+    panelElement.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      var row = event.target.closest && event.target.closest('#gdGeodeList [data-gd-mod]');
+      if (!row) return;
+      event.preventDefault();
+      openMod(row.getAttribute('data-gd-mod'));
+    });
+
+    panelElement.addEventListener('pointerdown', function (event) {
+      if (event.target === panelElement || event.target.classList.contains('gdGeodeShade')) {
+        closePanel();
+      }
+    });
+
+    window.addEventListener('keydown', function (event) {
+      if (event.code === 'F8' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        togglePanel();
+        return;
+      }
+      if (!window.__gdModsPanelOpen) return;
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (uiState.view === 'settings') openMod(uiState.settingsMod || uiState.mod || 'jukebox');
+        else if (uiState.view === 'detail' || uiState.view === 'about') showView('browser');
+        else closePanel();
+        return;
+      }
+      if (event.code === 'Tab') {
+        var focusables = Array.prototype.slice.call(panelElement.querySelectorAll(
+          'button:not(:disabled),input:not([type=hidden]),select,textarea,[contenteditable],[tabindex="0"]'
+        )).filter(function (element) {
+          return element.offsetParent !== null;
+        });
+        if (!focusables.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        var current = focusables.indexOf(document.activeElement);
+        var next = current === -1
+          ? (event.shiftKey ? focusables.length - 1 : 0)
+          : (current + (event.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+        try { focusables[next].focus({ preventScroll: true }); } catch (e) { focusables[next].focus(); }
+      }
+    }, true);
     var fileButton = document.getElementById('gdModsAddFile');
     var fileInput = document.getElementById('gdModsFile');
     fileButton.addEventListener('click', function () { fileInput.click(); });
@@ -1556,9 +2222,11 @@
     });
 
     document.getElementById('gdModsJukeboxEnabled').addEventListener('change', function (event) {
-      settings.jukebox.enabled = event.target.checked;
-      saveSettings();
-      setStatus(settings.jukebox.enabled ? 'Song replacement enabled.' : 'Song replacement disabled.');
+      setModEnabled('jukebox', event.target.checked);
+    });
+
+    document.getElementById('gdModsQolEnabled').addEventListener('change', function (event) {
+      setModEnabled('qol', event.target.checked);
     });
 
     document.getElementById('gdModsList').addEventListener('click', function (event) {
@@ -1619,9 +2287,9 @@
     });
 
     document.getElementById('gdModsRecent').addEventListener('click', function (event) {
-      var button = event.target.closest('[data-recent-id]');
-      if (!button) return;
-      var id = button.getAttribute('data-recent-id');
+      var recentButton = event.target.closest('[data-recent-id]');
+      if (!recentButton) return;
+      var id = recentButton.getAttribute('data-recent-id');
       if (selectedSongId) {
         mapSong(id, selectedSongId);
       } else {
@@ -1651,9 +2319,9 @@
       setSpeed(event.target.value);
     });
 
-    panelElement.querySelectorAll('[data-speed]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        setSpeed(button.getAttribute('data-speed'));
+    panelElement.querySelectorAll('[data-speed]').forEach(function (speedButton) {
+      speedButton.addEventListener('click', function () {
+        setSpeed(speedButton.getAttribute('data-speed'));
       });
     });
 
@@ -1663,54 +2331,19 @@
       updateOverlayText();
     });
 
-    /* Keyboard handling for the panel itself. */
-    window.addEventListener('keydown', function (event) {
-      if (event.code === 'F8' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        togglePanel();
-        return;
-      }
-      if (!window.__gdModsPanelOpen) return;
-      if (event.code === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closePanel();
-        return;
-      }
-      if (event.code === 'Tab') {
-        var focusables = Array.prototype.slice.call(panelElement.querySelectorAll(
-          'button:not(:disabled),input:not([type=hidden]),select,textarea,a[href]'
-        )).filter(function (element) { return element.offsetParent !== null; });
-        if (!focusables.length) return;
-        var first = focusables[0];
-        var last = focusables[focusables.length - 1];
-        if (!panelElement.contains(document.activeElement)) {
-          event.preventDefault();
-          first.focus();
-        } else if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    }, true);
-
-    /* Add a Mods button to the page's existing Tab tools menu. */
+    /* Add a Geode entry to the page's Tab tools menu. */
     (function attachUtilityButton() {
       var tried = 0;
       function attach() {
         tried += 1;
         var box = document.querySelector('#gdUtilityMenu .gdMenuButtons');
         if (box && !document.getElementById('gdModsMenuBtn')) {
-          var button = document.createElement('button');
-          button.type = 'button';
-          button.id = 'gdModsMenuBtn';
-          button.textContent = 'Geode';
-          button.addEventListener('click', function () { openPanel('download'); });
-          box.appendChild(button);
+          var menuButton = document.createElement('button');
+          menuButton.type = 'button';
+          menuButton.id = 'gdModsMenuBtn';
+          menuButton.textContent = 'Geode';
+          menuButton.addEventListener('click', function () { openPanel('download'); });
+          box.appendChild(menuButton);
           return;
         }
         if (!box && tried < 100) setTimeout(attach, 200);
@@ -1718,7 +2351,7 @@
       attach();
     })();
 
-    /* Embedded copies use Malt's own Mods button; standalone copies get one. */
+    /* Embedded copies use Malt's own Geode button; standalone copies get one. */
     var embedded = window.parent && window.parent !== window;
     function updateButtonVisibility() {
       button.hidden = embedded || (window.gdInLevel === true && window.gdLevelComplete !== true);
@@ -1745,6 +2378,9 @@
     renderRecent();
     renderDetail();
     syncQolControls();
+    showView('browser');
+    renderModList();
+    renderDetailView();
 
     /* Open automatically when Malt or a link asks for it. */
     var params = new URLSearchParams(location.search);
@@ -1840,7 +2476,7 @@
     if (speedReady) return;
     if (!runtimeReady()) return;
     speedReady = true;
-    patchSpeed(settings.qol.speed);
+    patchSpeed(settings.qol.enabled ? settings.qol.speed : 1);
     syncQolControls();
   }
   var speedWait = setInterval(function () {
