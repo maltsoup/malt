@@ -238,6 +238,12 @@ RobTop's account-sync host (`robtopgames.org`, returned by
 A body containing `password` or `gjp2` is never handed to a plain proxy, even
 when every WISP relay is unreachable.
 
+Newgrounds returns 403 to datacenter ASNs and to the WISP relays, so a song
+download from `newgrounds.com/audio/download/<id>` is rewritten to RobTop's
+public mirror at `https://geometrydashcontent.b-cdn.net/songs/<id>.mp3`.
+The mirror is fetched through the existing CORS proxy list; if it 404s, the
+game retries the original Newgrounds URL through the encrypted transport.
+
 Relays are tried in order and the last working one is remembered. The
 defaults are `wss://wisp.mercurywork.shop/`, `wss://wisp.freewisp.org/`,
 `wss://anura.pro/`, `wss://wisp.webmc.fun/`,

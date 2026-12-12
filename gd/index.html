@@ -297,6 +297,16 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     } catch (e) { return false; }
   }
 
+  function songMirror(target) {
+    try {
+      var url = new URL(target);
+      if (!/(^|\.)newgrounds\.com$/.test(url.hostname)) return null;
+      var match = /^\/audio\/download\/(\d+)(?:\/|$)/i.exec(url.pathname);
+      if (!match) return null;
+      return 'https://geometrydashcontent.b-cdn.net/songs/' + match[1] + '.mp3';
+    } catch (e) { return null; }
+  }
+
   function loadModule() {
     if (!modulePromise) {
       modulePromise = import(location.origin + '/libs/epoxy/epoxy-bundled.js').then(function (mod) {
@@ -365,6 +375,33 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
       try { options = new Request(target, input); } catch (e) { options = init; }
     }
     var secret = hasSecret(options);
+    var method = (options && options.method) || 'GET';
+    var mirror = /^GET$/i.test(method) ? songMirror(target) : null;
+    if (mirror) {
+      /* Newgrounds returns 403 to datacenter and relay IPs, but RobTop mirrors
+         every downloadable song on his content CDN. Try the CDN through the
+         existing proxy list first, then the relayed CDN, then Newgrounds. */
+      return nativeFetch(mirror, options).then(function (response) {
+        if (response.ok) {
+          window.__gdNetState = { transport: 'cdn', wisp: null, status: response.status };
+          log('song cdn ' + mirror);
+          return response;
+        }
+        log('song cdn ' + response.status + ' - trying newgrounds');
+        return epoxyFetch(target, options);
+      }, function () {
+        return epoxyFetch(mirror, options).then(function (response) {
+          if (response.ok) {
+            window.__gdNetState = { transport: 'epoxy', wisp: null, status: response.status };
+            log('song cdn via relay ' + mirror);
+            return response;
+          }
+          return epoxyFetch(target, options);
+        }, function () {
+          return epoxyFetch(target, options);
+        });
+      });
+    }
     return epoxyFetch(target, options).catch(function (error) {
       /* Never hand credentials to an unencrypted relay. Everything else can
          still try the old proxy list if WISP itself is blocked. */
