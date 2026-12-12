@@ -264,7 +264,7 @@
 </style>
 </head>
 <body>
-<a class="back" id="back" href="/">← Malt</a>
+<a class="back" id="back" href="/" hidden>← Malt</a>
 <main class="boot">
   <div class="mark" aria-hidden="true">✦</div>
   <h1>Meteor</h1>
@@ -349,6 +349,14 @@
   const NOSAVE_KEY = 'malt-meteor-nosave';
   const ISSUE_KEY = 'malt-meteor-storage-issue';
   const PROBE_DB = 'malt-meteor-storage-probe';
+
+  // The in-page link is only needed while the game is in Malt's same-URL
+  // layer. A standalone visit leaves the back button to the browser.
+  try {
+    if (localStorage.getItem('malt-keep-same-url') === '1') {
+      document.getElementById('back').hidden = false;
+    }
+  } catch {}
 
   const bootView = document.getElementById('boot-view');
   const storageView = document.getElementById('storage-view');

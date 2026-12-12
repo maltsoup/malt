@@ -116,14 +116,16 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Meteor**, **Files** and **Geometry Dash** (the game and Meteor cards always
-use the layer). Other
+**Meteor**, **Files** and **Geometry Dash**. Other
 external links, downloads, and Ctrl/Cmd/middle-click keep their normal
 browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When
-the setting is off, every link navigates normally.
+the setting is off, every link navigates normally and the address bar
+changes to the app's URL. The Meteor loader's own **← Malt** link is only
+shown while the layer is in use; standalone visits use the browser's back
+button.
 
 ## Fake error cover
 
@@ -168,7 +170,8 @@ The **Meteor** card opens `/meteor/`, a small loader for the
 Client 26.2 inside Eaglercraft 26.2. The upstream build is one 143.6 MiB
 HTML file split into four slices; the loader streams them with a progress
 bar, joins them in memory and calls `document.write`, then the game runs
-from `/meteor/` inside Malt's app layer.
+from `/meteor/`. With **Keep same URL** on it runs inside Malt's app
+layer; with the setting off the browser navigates to `/meteor/` directly.
 
 The slices are pinned to commit
 `afdf3964c0fce468fc3f4fbf456b7971cd26a923` and build
@@ -198,13 +201,14 @@ port, not an official Meteor or Mojang release.
 ## Geometry Dash
 
 The **Geometry Dash** card opens a local copy of the browser webport at
-`/gd/` inside Malt's full-screen app layer instead of linking to another
-site. The page keeps the webport's original
+`/gd/`. With **Keep same URL** on it runs inside Malt's full-screen app
+layer; with the setting off it navigates to `/gd/` like a normal page. The
+page keeps the webport's original
 `<base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">`,
 so the game's WASM, data chunks and other runtime files load from jsDelivr
-exactly as they do on <https://gd-webport.pages.dev/>. The launcher URL
-stays put and **← Malt** returns to the homepage. When the fake error
-cover is on, it covers the game too.
+exactly as they do on <https://gd-webport.pages.dev/>. In the layer the
+launcher URL stays put and **← Malt** returns to the homepage. When the
+fake error cover is on, it covers the game too.
 
 The game's own root-scoped shell service worker is intentionally not
 registered in this copy: on Malt that scope belongs to `anura-sw.js`. The
