@@ -187,6 +187,188 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
 })();
 </script>
 <script>
+/* Encrypted Geometry Dash transport.
+   Boomlings blocks requests from datacenter ASNs, which is why the plain CORS
+   proxies above cannot load online levels or accept logins. epoxy runs TLS in
+   WebAssembly and tunnels it over WISP, so the TLS session still ends in this
+   page: a relay only forwards encrypted bytes and never sees credentials or
+   level data. The plain proxies above remain as a fallback for everything
+   except account requests. */
+(function () {
+  'use strict';
+  var WISP_KEY = 'gdWispUrl';
+  var DEFAULT_WISPS = [
+    'wss://wisp.mercurywork.shop/',
+    'wss://wisp.freewisp.org/',
+    'wss://anura.pro/',
+    'wss://wisp.webmc.fun/',
+    'wss://petezahgames.com/wisp/',
+    'wss://shadow.curesoutpost.com/api/wisp/'
+  ];
+  var nativeFetch = window.fetch.bind(window);
+  var modulePromise = null;
+  var clients = Object.create(null);
+  var nextWisp = 0;
+  var netDebug = /[?&]netdebug(=|&|$)/.test(location.search);
+  var badge = null;
+
+  function log(message) {
+    try { console.info('[gd-net] ' + message); } catch (e) {}
+    if (!netDebug) return;
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'gdNetBadge';
+      badge.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:80;padding:4px 7px;border:1px solid #444;border-radius:5px;background:#111d;color:#bbb;font:10px/1.4 monospace;pointer-events:none;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      (document.body || document.documentElement).appendChild(badge);
+    }
+    badge.textContent = message;
+  }
+
+  function normalizeWisp(value) {
+    if (typeof value !== 'string') return null;
+    var raw = value.trim();
+    if (!raw || !/^wss?:\/\//i.test(raw)) return null;
+    try {
+      var url = new URL(raw);
+      if (url.protocol === 'ws:' && location.protocol === 'https:') return null;
+      url.hash = '';
+      if (url.pathname.charAt(url.pathname.length - 1) !== '/') url.pathname += '/';
+      return url.href;
+    } catch (e) { return null; }
+  }
+
+  function wispCandidates() {
+    var list = [];
+    function add(value) {
+      var url = normalizeWisp(value);
+      if (url && list.indexOf(url) < 0) list.push(url);
+    }
+    try {
+      var params = new URLSearchParams(location.search);
+      var fromQuery = params.get('wisp') || params.get('relay');
+      if (fromQuery) {
+        add(fromQuery);
+        var normalized = normalizeWisp(fromQuery);
+        if (normalized) try { localStorage.setItem(WISP_KEY, normalized); } catch (e) {}
+      }
+    } catch (e) {}
+    try {
+      var saved = localStorage.getItem(WISP_KEY);
+      if (saved) {
+        if (normalizeWisp(saved)) add(saved);
+        else localStorage.removeItem(WISP_KEY);
+      }
+    } catch (e) {}
+    for (var i = 0; i < DEFAULT_WISPS.length; i++) add(DEFAULT_WISPS[i]);
+    return list;
+  }
+
+  function boomlingsTarget(input) {
+    var raw = typeof input === 'string' ? input : (input && input.url);
+    if (typeof raw !== 'string') return null;
+    var value = raw;
+    var marker = '/__proxy?url=';
+    var at = value.indexOf(marker);
+    if (at >= 0) {
+      try { value = decodeURIComponent(value.slice(at + marker.length)); } catch (e) { return null; }
+    }
+    if (!/^https?:\/\//i.test(value)) return null;
+    try {
+      var url = new URL(value);
+      if (!/(^|\.)boomlings\.com$/i.test(url.hostname)) return null;
+      if (url.protocol === 'http:') url.protocol = 'https:';
+      return url.href;
+    } catch (e) { return null; }
+  }
+
+  function hasSecret(init) {
+    try {
+      var body = init && init.body;
+      if (!body) return false;
+      var text = typeof body === 'string' ? body : new TextDecoder().decode(body);
+      return /(^|&)(gjp2?|password)=/.test(text);
+    } catch (e) { return false; }
+  }
+
+  function loadModule() {
+    if (!modulePromise) {
+      modulePromise = import(location.origin + '/libs/epoxy/epoxy-bundled.js').then(function (mod) {
+        return mod.default().then(function () { return mod; });
+      });
+      modulePromise.catch(function () { modulePromise = null; });
+    }
+    return modulePromise;
+  }
+
+  function clientFor(wisp, mod) {
+    if (clients[wisp]) return clients[wisp];
+    var options = new mod.EpoxyClientOptions();
+    options.user_agent = '';
+    options.wisp_v2 = false;
+    options.udp_extension_required = false;
+    options.redirect_limit = 10;
+    var client = new mod.EpoxyClient(wisp, options);
+    clients[wisp] = client;
+    return client;
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('timed out after ' + ms + ' ms')); }, ms);
+      promise.then(function (value) { clearTimeout(timer); resolve(value); },
+        function (error) { clearTimeout(timer); reject(error); });
+    });
+  }
+
+  async function epoxyFetch(target, init) {
+    var mod = await loadModule();
+    var list = wispCandidates();
+    if (!list.length) throw new Error('no WISP relay configured');
+    var errors = [];
+    for (var n = 0; n < list.length; n++) {
+      var index = (nextWisp + n) % list.length;
+      var wisp = list[index];
+      var client = clientFor(wisp, mod);
+      try {
+        var response = await withTimeout(client.fetch(target, init || {}), 20000);
+        if (!response || !response.status) throw new Error('empty response');
+        nextWisp = index;
+        try { localStorage.setItem(WISP_KEY, wisp); } catch (e) {}
+        window.__gdNetState = { transport: 'epoxy', wisp: wisp, status: response.status };
+        log('encrypted ' + wisp + ' - ' + target.replace(/^https?:\/\/[^/]+/, ''));
+        return response;
+      } catch (error) {
+        errors.push(wisp + ': ' + (error && error.message || error));
+        delete clients[wisp];
+        log('relay failed ' + wisp + ': ' + (error && error.message || error));
+      }
+    }
+    window.__gdNetState = { transport: 'proxy', wisp: null, status: 0, errors: errors };
+    throw new Error('encrypted transport failed: ' + errors.join('; '));
+  }
+
+  window.__gdEpoxyFetch = epoxyFetch;
+  window.__gdNetState = { transport: 'epoxy', wisp: null, status: 0 };
+
+  window.fetch = function (input, init) {
+    var target = boomlingsTarget(input);
+    if (!target) return nativeFetch(input, init);
+    var options = init;
+    if (typeof Request !== 'undefined' && input instanceof Request) {
+      try { options = new Request(target, input); } catch (e) { options = init; }
+    }
+    var secret = hasSecret(options);
+    return epoxyFetch(target, options).catch(function (error) {
+      /* Never hand credentials to an unencrypted relay. Everything else can
+         still try the old proxy list if WISP itself is blocked. */
+      if (secret) throw error;
+      log('plain proxy fallback: ' + (error && error.message || error));
+      return nativeFetch(input, init);
+    });
+  };
+})();
+</script>
+<script>
 window.__framed=window.self!==window.top;
 window.addEventListener("message",function(e){if(e.data==="gd-focus"){window.focus();var c=document.getElementById("canvas");if(c)try{c.focus({preventScroll:true});}catch(t){}}if(e.data==="gd-fullscreen"){var c2=document.getElementById("canvas");try{if(document.fullscreenElement)document.exitFullscreen();else if(c2){var r=c2.requestFullscreen||c2.webkitRequestFullscreen;if(r)r.call(c2);}}catch(t){}}});
 document.addEventListener("click",function(){try{if(window.parent!==window)window.parent.postMessage("gd-click","*");}catch(t){}});

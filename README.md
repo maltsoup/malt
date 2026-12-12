@@ -154,6 +154,35 @@ loader still caches the game chunks in Cache Storage. The webport source is
 the asset source is
 [Ale7208/geometry-dash-wasm](https://github.com/Ale7208/geometry-dash-wasm).
 
+### Online levels and accounts
+
+Boomlings blocks requests from cloud/datacenter ASNs, so the webport's plain
+CORS proxies cannot load online levels or complete a login. This copy adds
+[epoxy](https://github.com/MercuryWorkshop/epoxy-tls): TLS runs inside
+WebAssembly and is tunneled over a
+[WISP](https://github.com/MercuryWorkshop/wisp-protocol) relay, while the
+relay only forwards encrypted bytes. The TLS session still ends in this page,
+so a relay cannot read passwords, session tokens or level data. The client is
+vendored at `libs/epoxy/epoxy-bundled.js` (the minimal epoxy build,
+AGPL-3.0-only; see `libs/epoxy/LICENSE` and
+<https://github.com/MercuryWorkshop/epoxy-tls>). The 300 MB game payload is
+still loaded from jsDelivr and is not copied here.
+
+`gd/index.html` tries the encrypted transport first for
+`boomlings.com` requests and falls back to the old proxy list for everything
+except account requests. A body containing `password` or `gjp2` is never
+handed to a plain proxy, even when every WISP relay is unreachable.
+
+Relays are tried in order and the last working one is remembered. The
+defaults are `wss://wisp.mercurywork.shop/`, `wss://wisp.freewisp.org/`,
+`wss://anura.pro/`, `wss://wisp.webmc.fun/`,
+`wss://petezahgames.com/wisp/` and
+`wss://shadow.curesoutpost.com/api/wisp/`; the first two match the relays
+AnuraOS already uses on this site. To use your own relay, add
+`?wisp=wss://your-relay.example/` (or `?relay=...`) to the game URL; the
+address is saved in `localStorage.gdWispUrl`. `?netdebug=1` shows a small
+transport badge and logs each attempt to the console.
+
 ## AnuraOS
 
 The AnuraOS entry point at <https://malt.pepr.org/anura/> is a static build of
