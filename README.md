@@ -185,6 +185,32 @@ AnuraOS already uses on this site. To use your own relay, add
 address is saved in `localStorage.gdWispUrl`. `?netdebug=1` shows a small
 transport badge and logs each attempt to the console.
 
+### Mods
+
+`gd/mods.js` adds a small native web-mod layer. It is not a `.geode` loader:
+real `.geode` files are Windows x64 DLLs and cannot run in this WASM build.
+The panel instead ports two mods to JavaScript against the page's own hooks
+(Web Audio, the network layer, the frame clock and the WASM boundary):
+
+- **Jukebox** keeps an MP3 library in IndexedDB. A Newgrounds song ID can be
+  mapped to a library song (or one song can replace every Newgrounds
+  download), and the replacement bytes are returned from the page's own
+  `fetch` instead of the network. The game's own `/__proxy?url=` wrapper is
+  unwrapped first, so downloads it builds internally are matched as well.
+  Files can be added from disk or imported from an HTTP(S) URL; songs are
+  previewed before mapping. The songs stay in this browser and are not
+  uploaded.
+- **QoLMod** provides Auto Retry (restarts after `explode_11.ogg`), a game
+  speed slider from 0.5× to 3×, and a small FPS / attempt / session-death
+  readout. Auto Retry waits 150-2000 ms so the death animation can finish.
+
+Open the panel from the in-game **Mods** button, Malt's **Mods** button in
+the bottom-right corner while `/gd/` is open, `F8`, or the existing Tab
+utility menu. The panel is a web-port subset, presented as such; it does not
+claim `.geode` compatibility. Settings are stored in `localStorage`; the
+small developer API is `window.GDMods` (events, Jukebox storage, QoL setters,
+and optional WASM instance/import hooks).
+
 ## AnuraOS
 
 The AnuraOS entry point at <https://malt.pepr.org/anura/> is a static build of

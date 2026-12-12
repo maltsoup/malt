@@ -126,6 +126,7 @@
     ></iframe>
     <div class="app-frame-loading">Starting&hellip;</div>
     <button class="app-frame-close" type="button" id="app-close" title="Back to Malt" aria-label="Close app">&larr; Malt</button>
+    <button class="app-frame-mods" type="button" id="app-mods" title="Geometry Dash mods" aria-label="Open Geometry Dash mods" hidden>Mods</button>
     <iframe
       class="fake-frame"
       id="fake-frame"
@@ -248,6 +249,7 @@
       const wrap = document.getElementById('app-frame-wrap');
       const frame = document.getElementById('app-frame');
       const closeButton = document.getElementById('app-close');
+      const modsButton = document.getElementById('app-mods');
       const fakeFrame = document.getElementById('fake-frame');
       if (!wrap || !frame || !closeButton || !fakeFrame) return;
 
@@ -265,6 +267,8 @@
       let fakeShown = false;
       let fakeEnabledState = false;
       let pageHidden = document.hidden;
+      let currentTarget = '';
+      let gdModsInLevel = false;
 
       function keepSameUrl() {
         try {
@@ -342,6 +346,32 @@
         }
       }
 
+      function isGdTarget(target) {
+        try {
+          const url = new URL(target, location.href);
+          return url.origin === location.origin && /^\/gd(?:\/|$)/.test(url.pathname);
+        } catch {
+          return false;
+        }
+      }
+
+      function syncModsButton() {
+        if (!modsButton) return;
+        const visible = open && !preparing && !fakeShown &&
+          wrap.dataset.loading === '0' && isGdTarget(currentTarget) && !gdModsInLevel;
+        modsButton.hidden = !visible;
+      }
+
+      if (modsButton) {
+        modsButton.addEventListener('click', () => {
+          if (!open || modsButton.hidden) return;
+          try {
+            frame.contentWindow.postMessage({ type: 'malt-gd-mods' }, location.origin);
+          } catch {}
+          focusApp();
+        });
+      }
+
       function showFake() {
         if (fakeShown || !open || !fakeEnabled()) return;
         fakeShown = true;
@@ -359,6 +389,7 @@
           frame.blur();
         } catch {}
         focusLauncher();
+        syncModsButton();
       }
 
       function dismissFake() {
@@ -370,6 +401,7 @@
         frame.inert = false;
         closeButton.inert = false;
         document.title = originalTitle;
+        syncModsButton();
       }
 
       function revealFake() {
@@ -383,6 +415,7 @@
         closeButton.inert = false;
         document.title = originalTitle;
         focusApp();
+        syncModsButton();
       }
 
       function setBackgroundInert(value) {
@@ -440,6 +473,8 @@
       function show(target, restored = false) {
         preparing = false;
         open = true;
+        currentTarget = target;
+        gdModsInLevel = false;
         wrap.hidden = false;
         wrap.dataset.loading = '1';
         document.body.classList.add('app-open');
@@ -464,6 +499,7 @@
         } else if (!wasRevealed()) {
           showFake();
         }
+        syncModsButton();
       }
 
       function hide() {
@@ -472,6 +508,8 @@
         dismissFake();
         wrap.hidden = true;
         wrap.dataset.loading = '1';
+        currentTarget = '';
+        gdModsInLevel = false;
         document.body.classList.remove('app-open');
         setBackgroundInert(false);
         forgetSession();
@@ -479,6 +517,7 @@
         if (frame.getAttribute('src') !== 'about:blank') {
           frame.src = 'about:blank';
         }
+        syncModsButton();
       }
 
       function openTarget(target, restored = false) {
@@ -597,6 +636,7 @@
           return;
         }
         wrap.dataset.loading = '0';
+        syncModsButton();
         if (fakeShown) {
           focusLauncher();
         } else {
@@ -622,6 +662,15 @@
           revealFake();
         } else if (type === 'malt-fake-reload') {
           location.reload();
+        }
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin) return;
+        if (event.source !== frame.contentWindow) return;
+        if (event.data && event.data.type === 'gdmods-state') {
+          gdModsInLevel = !!event.data.inLevel;
+          syncModsButton();
         }
       });
 

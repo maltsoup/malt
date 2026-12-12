@@ -3389,6 +3389,7 @@ gdStart();
     return true;
   }
   function key(e, down) {
+    if (window.__gdModsPanelOpen) return;
     if (!ready()) return;
     var vk = VK[e.code] || e.keyCode || 0;
     // EscFix: intercept Escape on LEVEL COMPLETE for official/online levels
@@ -3442,6 +3443,7 @@ gdStart();
     lastFrame = 0;
     if (frameSamples) frameSamples.length = 0;
   }
+  window.__gdReleaseGameKeys = releaseAll;
   var autoPauseSent = false;
   function maybeAutoPause() {
     if (autoPauseSent || !ready() || !document.body.classList.contains('playing') || window.gdInLevel !== true) return;
@@ -3732,6 +3734,7 @@ var notice=document.getElementById('errOverlay');
 if(notice&&notice.contains(e.target))return;
 var menu=document.getElementById('gdUtilityMenu');
 if(menu&&menu.contains(e.target))return;
+if(e.target.closest&&e.target.closest('#gdModsPanel,#gdModsBtn,#gdModsToast'))return;
 document.removeEventListener('pointerdown',firstPointerDown,true);
 var audio=window.Module&&window.Module.gdAudioContext;
 if(audio&&audio.state==='suspended')audio.resume();
@@ -3991,4 +3994,17 @@ document.addEventListener('pointerdown',firstPointerDown,true);
       navigator.storage.persist().catch(function () {});
     } catch (e) {}
   });
-})();</script></body></html>
+})();</script>
+<script>
+/* The page's <base> points at jsDelivr, and the app is served from several
+   origins (local preview, GitHub Pages, the custom domain). Resolve the mod
+   script against the document URL, not against <base>, and load it last so
+   its network hook wraps the transport layer instead of the other way
+   around. */
+(function () {
+  var script = document.createElement('script');
+  script.src = location.origin + '/gd/mods.js?v=2';
+  script.async = false;
+  document.body.appendChild(script);
+})();
+</script></body></html>
