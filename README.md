@@ -123,9 +123,9 @@ button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When
 the setting is off, every link navigates normally and the address bar
-changes to the app's URL. The Meteor loader's own **← Malt** link is only
-shown while the layer is in use; standalone visits use the browser's back
-button.
+changes to the app's URL. The Meteor loader's own **← Malt** link is shown
+only when **Keep same URL** is on; standalone visits with it off use the
+browser's back button.
 
 ## Fake error cover
 

@@ -264,7 +264,6 @@
       if (!wrap || !frame || !closeButton || !fakeFrame) return;
 
       const OPEN_KEY = 'malt-open-app';
-      const FORCED_KEY = 'malt-open-in-app';
       const COI_KEY = 'malt-home-coi-attempt';
       const SAME_URL_KEY = 'malt-keep-same-url';
       const OLD_SAME_URL_KEY = 'malt-keep-anura-url';
@@ -441,33 +440,17 @@
           if (value === '1') return '/anura/';
           const url = new URL(value, location.origin);
           if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-          if (url.origin !== location.origin) return url.href;
+          if (url.origin !== location.origin) return null;
           return url.pathname + url.search + url.hash;
         } catch {
           return null;
         }
       }
 
-      function isExternalTarget(target) {
-        try {
-          return new URL(target, location.href).origin !== location.origin;
-        } catch {
-          return false;
-        }
-      }
-
-      function forcedApp() {
-        try {
-          return sessionStorage.getItem(FORCED_KEY) === '1';
-        } catch {
-          return false;
-        }
-      }
-
       function forgetSession() {
         try {
           sessionStorage.removeItem(OPEN_KEY);
-          sessionStorage.removeItem(FORCED_KEY);
+          sessionStorage.removeItem('malt-open-in-app');
           sessionStorage.removeItem(COI_KEY);
         } catch {}
       }
@@ -531,9 +514,7 @@
       }
 
       function openTarget(target, restored = false) {
-        // External apps are already served from their own origin; they do not
-        // need the COOP/COEP reload that same-origin apps use for SAB.
-        if (!isExternalTarget(target) && !window.crossOriginIsolated) {
+        if (!window.crossOriginIsolated) {
           prepareIsolation(target);
           return;
         }
@@ -607,29 +588,17 @@
         } catch {
           return;
         }
-        const inApp = link.hasAttribute('data-open-in-app');
-        if (url.origin !== location.origin && !inApp) return;
+        if (url.origin !== location.origin) return;
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
         // Hash links stay in-page; they are not a jump to another document.
-        if (url.origin === location.origin &&
-            url.pathname === location.pathname && url.search === location.search) {
+        if (url.pathname === location.pathname && url.search === location.search) {
           return;
         }
         // The same-URL launcher is opt-in from Settings. The fake error needs
-        // the layer too, so it implies the same-URL behavior. Links that opt
-        // in with data-open-in-app still force the layer.
-        if (!inApp && !keepSameUrl() && !fakeEnabled()) return;
+        // the layer too, so it implies the same-URL behavior.
+        if (!keepSameUrl() && !fakeEnabled()) return;
         event.preventDefault();
-        if (inApp) {
-          try {
-            sessionStorage.setItem(FORCED_KEY, '1');
-          } catch {}
-        }
-        if (url.origin === location.origin) {
-          openTarget(url.pathname + url.search + url.hash);
-        } else {
-          openTarget(url.href);
-        }
+        openTarget(url.pathname + url.search + url.hash);
       });
 
       closeButton.addEventListener('click', () => hide());
@@ -656,14 +625,6 @@
         }
       });
 
-      // Apps opened from a data-open-in-app card are kept in the layer even
-      // when both overlay settings are off, so turning those settings off
-      // must not close the game.
-      function externalOpen() {
-        const target = sessionTarget();
-        return !!target && (forcedApp() || isExternalTarget(target));
-      }
-
       window.addEventListener('message', (event) => {
         if (event.origin !== location.origin) return;
         if (event.source !== fakeFrame.contentWindow) return;
@@ -685,7 +646,7 @@
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
-        if (event.detail?.sameUrl || fakeEnabled() || externalOpen()) return;
+        if (event.detail?.sameUrl || fakeEnabled()) return;
         if (open || preparing) hide();
         else forgetSession();
       });
@@ -742,7 +703,7 @@
       try {
         fakeEnabledState = fakePrefs().enabled;
         const target = sessionTarget();
-        if (target && (forcedApp() || isExternalTarget(target) || keepSameUrl() || fakeEnabled())) {
+        if (target && (keepSameUrl() || fakeEnabled())) {
           openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);
