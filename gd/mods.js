@@ -17,7 +17,7 @@
   'use strict';
   if (window.GDMods) return;
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var SETTINGS_KEY = 'gdmods.settings.v1';
   var RECENT_KEY = 'gdmods.jukebox.recent.v1';
   var DB_NAME = 'gdmods';
@@ -1265,7 +1265,7 @@
 
   function togglePanel() {
     if (panelElement && !panelElement.hidden) closePanel();
-    else openPanel('jukebox');
+    else openPanel('download');
   }
 
   function initUI() {
@@ -1277,80 +1277,98 @@
     var style = document.createElement('style');
     style.id = 'gdModsStyles';
     style.textContent = [
-      '#gdModsBtn{position:fixed;left:12px;bottom:12px;z-index:79;padding:8px 12px;border:1px solid #3a3a44;border-radius:7px;background:#17191ee8;color:#eee;font:600 11px/1 monospace;letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(5px)}',
+      '#gdModsBtn{position:fixed;left:12px;bottom:12px;z-index:79;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #a78bfa88;border-radius:8px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#f8f3ff;font:600 11px/1 monospace;letter-spacing:.05em;cursor:pointer;box-shadow:0 4px 18px #4c1d9566;backdrop-filter:blur(5px)}',
       '#gdModsBtn,#gdModsFps,#gdModsToast{font-family:ScSans,sans-serif!important;font-weight:400!important}',
-      '#gdModsBtn:hover{background:#24262ee8;border-color:#666}',
+      '#gdModsBtn:hover{background:linear-gradient(180deg,#8b5cf6,#6d28d9);border-color:#d8b4febb}',
       '#gdModsBtn[hidden]{display:none!important}',
-      '#gdModsPanel{position:fixed;left:12px;bottom:12px;z-index:80;display:flex;flex-direction:column;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 80px);box-sizing:border-box;background:rgba(14,15,18,.985);border:1px solid #373741;border-radius:10px;box-shadow:0 18px 60px #000c;color:#ddd;font:12px/1.45 monospace;overflow:hidden}',
+      '#gdModsBtn .gdModsBtnGem{width:10px;height:10px;border-radius:2px;background:linear-gradient(135deg,#f5d0fe,#c084fc 45%,#7e22ce);transform:rotate(45deg);box-shadow:0 0 7px #e9d5ff99;flex-shrink:0}',
+      '#gdModsBtn .gdModsBtnLabel{transform:translateY(-1px)}',
+      '#gdModsPanel{position:fixed;left:12px;bottom:12px;z-index:80;display:flex;flex-direction:column;width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 80px);box-sizing:border-box;background:rgba(16,12,24,.985);border:1px solid #4a3574;border-radius:12px;box-shadow:0 24px 70px #000d,inset 0 0 0 1px #8b5cf61f;color:#e6e0f0;font:12px/1.45 monospace;overflow:hidden}',
       '#gdModsPanel[hidden]{display:none!important}',
       '#gdModsPanel,#gdModsPanel *{font-family:ScSans,sans-serif!important;font-weight:400!important;box-sizing:border-box}',
       '#gdModsPanel h2,#gdModsPanel h3,#gdModsPanel p{margin:0}',
-      '.gdModsHead{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #2d2d35;background:#15161b}',
-      '.gdModsBrand{display:flex;align-items:baseline;gap:7px;min-width:0}',
-      '.gdModsBrand strong{color:#fff;font:700 12px monospace;letter-spacing:.04em;white-space:nowrap}',
-      '.gdModsDot{width:7px;height:7px;border-radius:50%;background:#78e08f;box-shadow:0 0 7px #78e08f99;align-self:center}',
-      '.gdModsVer{color:#777;font-size:9px;white-space:nowrap}',
+      '.gdModsHead{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #352650;background:linear-gradient(180deg,#251a3d,#1a132b)}',
+      '.gdModsBrand{display:flex;align-items:center;gap:9px;min-width:0}',
+      '.gdModsGem{width:14px;height:14px;border-radius:3px;background:linear-gradient(135deg,#f0abfc,#a855f7 50%,#6b21a8);transform:rotate(45deg);box-shadow:0 0 10px #a855f788;flex-shrink:0}',
+      '.gdModsBrand strong{color:#fff;font:700 14px monospace;letter-spacing:.06em;white-space:nowrap}',
+      '.gdModsVer{color:#9b8db8;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.gdModsTabs{display:flex;gap:4px;margin-left:auto}',
-      '.gdModsTab{padding:5px 9px;border:1px solid transparent;border-radius:5px;background:transparent;color:#999;font:11px monospace;cursor:pointer}',
-      '.gdModsTab:hover{background:#22242b;color:#ddd}',
-      '.gdModsTab.is-active{background:#262933;border-color:#454956;color:#fff}',
-      '.gdModsClose{border:0;background:transparent;color:#888;font:18px/1 monospace;cursor:pointer;padding:3px 5px;border-radius:4px}',
-      '.gdModsClose:hover{background:#2a2c34;color:#fff}',
+      '#gdModsPanel .gdModsTab{padding:5px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:#9f94b8;font:11px monospace;cursor:pointer}',
+      '#gdModsPanel .gdModsTab:hover{background:#2a2040;color:#eee6ff}',
+      '#gdModsPanel .gdModsTab.is-active{background:#3b2a60;border-color:#7c5fb0;color:#f5ecff;box-shadow:inset 0 0 0 1px #a855f733}',
+      '#gdModsPanel .gdModsClose{border:0;background:transparent;color:#9b8db8;font:18px/1 monospace;cursor:pointer;padding:3px 5px;border-radius:4px}',
+      '#gdModsPanel .gdModsClose:hover{background:#2f2249;color:#fff}',
       '.gdModsBody{overflow:auto;padding:12px}',
       '.gdModsPane[hidden]{display:none!important}',
-      '.gdModsLead{color:#a8a8b0;margin-bottom:10px}',
+      '.gdModsLead{color:#b6a9cf;margin-bottom:10px}',
       '.gdModsRow{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}',
-      '.gdModsTextInput{flex:1;min-width:130px;min-height:31px;padding:7px 8px;border:1px solid #3a3a44;border-radius:5px;background:#101116;color:#eee;font:12px/1.5 ScSans,sans-serif!important;font-weight:400!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text;outline:none;position:relative}',
-      '.gdModsTextInput:focus{border-color:#6d789e;box-shadow:0 0 0 1px #8fa8ff55}',
-      '.gdModsTextPlaceholder{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#6f7079;pointer-events:none;white-space:nowrap;font-family:ScSans,sans-serif!important;font-weight:400!important}',
+      '.gdModsTextInput{flex:1;min-width:130px;min-height:31px;padding:7px 8px;border:1px solid #43325f;border-radius:5px;background:#140f20;color:#eee6ff;font:12px/1.5 ScSans,sans-serif!important;font-weight:400!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text;outline:none;position:relative}',
+      '.gdModsTextInput:focus{border-color:#a78bfa;box-shadow:0 0 0 1px #a78bfa55}',
+      '.gdModsTextPlaceholder{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#756a8f;pointer-events:none;white-space:nowrap;font-family:ScSans,sans-serif!important;font-weight:400!important}',
       '.gdModsTextInput.is-narrow{flex:0 1 150px;min-width:110px}',
-      '.gdModsRow input:focus,.gdModsRow button:focus-visible,.gdModsTab:focus-visible,.gdModsClose:focus-visible,.gdModsSong button:focus-visible,.gdModsTextInput:focus-visible,#gdModsPanel input:focus-visible{outline:1px solid #8fa8ff;outline-offset:1px}',
-      '#gdModsPanel button{padding:6px 9px;border:1px solid #3a3a44;border-radius:5px;background:#1c1e25;color:#ddd;font:11px monospace;cursor:pointer}',
-      '#gdModsPanel button:hover:not(:disabled){background:#292c36;border-color:#5e6270}',
+      '.gdModsRow input:focus,.gdModsRow button:focus-visible,#gdModsPanel .gdModsTab:focus-visible,#gdModsPanel .gdModsClose:focus-visible,.gdModsSong button:focus-visible,.gdModsTextInput:focus-visible,#gdModsPanel input:focus-visible,#gdModsPanel .gdGeodeAction:focus-visible{outline:1px solid #c4b5fd;outline-offset:1px}',
+      '#gdModsPanel button{padding:6px 9px;border:1px solid #453263;border-radius:5px;background:#241a38;color:#e6dcf7;font:11px monospace;cursor:pointer}',
+      '#gdModsPanel button:hover:not(:disabled){background:#322349;border-color:#7c5fb0}',
       '#gdModsPanel button:disabled{opacity:.5;cursor:wait}',
-      '#gdModsPanel button.gdModsPrimary{background:#2b3a2f;border-color:#4d6b55;color:#dff5e4}',
-      '#gdModsPanel button.gdModsPrimary:hover{background:#354839}',
+      '#gdModsPanel button.gdModsPrimary{background:#4c1d95;border-color:#7c3aed;color:#f3e8ff}',
+      '#gdModsPanel button.gdModsPrimary:hover{background:#5b21b6}',
       '#gdModsPanel button.is-danger{color:#ffb7b7;border-color:#5d3939}',
       '#gdModsPanel button.is-danger:hover{background:#3a2525}',
-      '.gdModsRecent{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:8px 0;color:#888}',
-      '.gdModsRecentLabel{font-size:10px;color:#777}',
-      '.gdModsRecent button{padding:3px 6px!important;font-size:10px!important;background:#181a20!important}',
-      '.gdModsList{display:flex;flex-direction:column;gap:5px;max-height:33vh;overflow:auto;margin-top:6px;border-top:1px solid #26262e;padding-top:7px}',
-      '.gdModsList.is-empty,.gdModsDetail.is-empty,.gdModsMuted{color:#777;padding:8px 0}',
-      '.gdModsSong{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 8px;border:1px solid #2b2b33;border-radius:6px;background:#14151a}',
-      '.gdModsSong.is-selected{border-color:#58627d;background:#1a1c24}',
+      '.gdGeodeCards{display:flex;flex-direction:column;gap:8px;margin:10px 0}',
+      '.gdGeodeCard{display:flex;gap:11px;align-items:flex-start;padding:10px;border:1px solid #3b2d5c;border-radius:9px;background:linear-gradient(180deg,#1e172e,#181222)}',
+      '.gdGeodeIcon{width:40px;height:40px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.03em;color:#fff;flex-shrink:0;box-shadow:inset 0 0 0 1px #ffffff26,0 3px 10px #0006}',
+      '.gdGeodeIcon-audio{background:linear-gradient(135deg,#2563eb,#7c3aed)}',
+      '.gdGeodeIcon-qol{background:linear-gradient(135deg,#0f766e,#7c3aed)}',
+      '.gdGeodeInfo{min-width:0;flex:1}',
+      '.gdGeodeTitleRow{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}',
+      '.gdGeodeTitleRow strong{color:#f6f0ff;font-size:13px;letter-spacing:.02em}',
+      '.gdGeodeVersion{color:#8f84a8;font-size:9px}',
+      '.gdGeodeBadge{padding:2px 6px;border:1px solid #3f7a58;border-radius:999px;background:#16301f;color:#8ee0a8;font-size:9px}',
+      '.gdGeodeAuthor{color:#a191c4!important;font-size:10px!important;margin:2px 0 4px!important}',
+      '.gdGeodeDesc{color:#c3b8d8!important;font-size:10px!important;line-height:1.5!important;margin:0 0 6px!important}',
+      '.gdGeodeTags{display:flex;gap:4px;flex-wrap:wrap}',
+      '.gdGeodeTags span{padding:2px 6px;border:1px solid #3b2d59;border-radius:4px;background:#1c1529;color:#ad9eca;font-size:9px}',
+      '#gdModsPanel .gdGeodeAction{align-self:center;flex-shrink:0;background:#3b2566;border-color:#6d4aa8;color:#eadcff}',
+      '#gdModsPanel .gdGeodeAction:hover{background:#4a2f7d;border-color:#a78bfa}',
+      '.gdModsRecent{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:8px 0;color:#8f84a8}',
+      '.gdModsRecentLabel{font-size:10px;color:#82779d}',
+      '.gdModsRecent button{padding:3px 6px!important;font-size:10px!important;background:#1b1529!important}',
+      '.gdModsList{display:flex;flex-direction:column;gap:5px;max-height:33vh;overflow:auto;margin-top:6px;border-top:1px solid #2c2044;padding-top:7px}',
+      '.gdModsList.is-empty,.gdModsDetail.is-empty,.gdModsMuted{color:#8c80a4;padding:8px 0}',
+      '.gdModsSong{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 8px;border:1px solid #32254a;border-radius:6px;background:#191224}',
+      '.gdModsSong.is-selected{border-color:#7c5fb0;background:#231736}',
       '.gdModsSongMain{min-width:0}',
-      '.gdModsSongName{color:#eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.gdModsSongMeta{color:#7f7f89;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(440px,48vw)}',
+      '.gdModsSongName{color:#eee6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.gdModsSongMeta{color:#9488ad;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(440px,48vw)}',
       '.gdModsSongActions{display:flex;gap:4px;flex-shrink:0}',
       '.gdModsSongActions button{padding:4px 7px!important;font-size:10px!important}',
-      '.gdModsDetail{margin-top:9px;padding:9px;border:1px solid #30313a;border-radius:6px;background:#121318}',
+      '.gdModsDetail{margin-top:9px;padding:9px;border:1px solid #3a2a58;border-radius:6px;background:#181123}',
       '.gdModsDetailHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}',
-      '.gdModsDetail p{color:#8d8d96;font-size:10px;margin:4px 0 7px}',
+      '.gdModsDetail p{color:#9f93b8;font-size:10px;margin:4px 0 7px}',
       '.gdModsChips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}',
-      '.gdModsChip{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border:1px solid #3c3f4b;border-radius:4px;background:#1b1d24;color:#cfd6ff;font-size:10px}',
+      '.gdModsChip{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border:1px solid #4a376b;border-radius:4px;background:#201635;color:#d6c7f0;font-size:10px}',
       '.gdModsChip button{border:0!important;background:transparent!important;padding:0 2px!important;color:#ff9f9f!important;font-size:12px!important}',
       '.gdModsDetailActions{margin-bottom:0}',
-      '.gdModsSetting{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #26262e}',
-      '.gdModsSetting label{color:#eee;font-weight:700}',
-      '.gdModsSetting p{color:#80808a;font-size:10px;margin-top:2px}',
-      '.gdModsSetting input[type=checkbox]{width:15px;height:15px;accent-color:#78b98a;margin-top:2px}',
+      '.gdModsSetting{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #2c2044}',
+      '.gdModsSetting label{color:#eee6ff;font-weight:700}',
+      '.gdModsSetting p{color:#9488ad;font-size:10px;margin-top:2px}',
+      '.gdModsSetting input[type=checkbox]{width:15px;height:15px;accent-color:#a855f7;margin-top:2px}',
       '.gdModsSub{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}',
       '.gdModsSub input[type=range]{grid-column:1/-1}',
-      '#gdModsPanel input[type=range]{width:100%;accent-color:#78b98a}',
+      '#gdModsPanel input[type=range]{width:100%;accent-color:#a855f7}',
       '.gdModsSpeedRow{justify-content:space-between}',
-      '.gdModsStats{display:flex;gap:18px;padding:8px 0;color:#9a9aa4;font-size:11px}',
-      '.gdModsStats b{color:#e8e8ee}',
-      '.gdModsNote{color:#777!important;font-size:10px!important;margin-top:8px!important}',
-      '.gdModsFoot{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid #2b2b33;background:#121318;color:#8a8a94;font-size:10px;min-height:28px;align-items:center}',
+      '.gdModsStats{display:flex;gap:18px;padding:8px 0;color:#a99cc2;font-size:11px}',
+      '.gdModsStats b{color:#f0e8ff}',
+      '.gdModsNote{color:#8c80a4!important;font-size:10px!important;margin-top:8px!important}',
+      '.gdModsFoot{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid #2c2044;background:#120d1c;color:#9488ad;font-size:10px;min-height:28px;align-items:center}',
       '#gdModsStatus{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '#gdModsStatus.is-error{color:#ffb0b0}',
-      '.gdModsHint{color:#666;white-space:nowrap}',
+      '.gdModsHint{color:#756a8f;white-space:nowrap}',
       '#gdModsFps{position:fixed;left:12px;top:52px;z-index:60;padding:3px 6px;border-radius:4px;background:#0009;color:#9be3a9;font:10px/1.3 monospace;pointer-events:none;text-shadow:0 1px 1px #000}',
       '#gdModsFps[hidden]{display:none!important}',
-      '#gdModsToast{position:fixed;left:50%;bottom:16px;z-index:81;transform:translate(-50%,10px);max-width:80vw;padding:6px 10px;border:1px solid #3d4a42;border-radius:6px;background:#131a15ee;color:#cfe8d5;font:11px monospace;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#gdModsToast{position:fixed;left:50%;bottom:16px;z-index:81;transform:translate(-50%,10px);max-width:80vw;padding:6px 10px;border:1px solid #6d4aa8;border-radius:6px;background:#1d1430ee;color:#eadcff;font:11px monospace;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#gdModsToast.is-open{opacity:1;transform:translate(-50%,0)}',
-      '@media (max-width:560px){.gdModsVer{display:none}.gdModsBrand strong{font-size:11px}.gdModsHead{gap:6px;padding:8px}.gdModsBody{padding:9px}.gdModsTab{padding:4px 6px;font-size:10px}.gdModsSongMeta{max-width:36vw}.gdModsList{max-height:30vh}}'
+      '@media (max-width:620px){.gdModsVer{display:none}.gdModsBrand strong{font-size:12px}.gdModsHead{gap:6px;padding:8px}.gdModsBody{padding:9px}#gdModsPanel .gdModsTab{padding:4px 6px;font-size:10px}.gdModsSongMeta{max-width:36vw}.gdModsList{max-height:30vh}.gdGeodeCard{flex-wrap:wrap}.gdGeodeAction{width:100%}}'
     ].join('\n');
     document.head.appendChild(style);
     try {
@@ -1360,10 +1378,10 @@
     var button = document.createElement('button');
     button.id = 'gdModsBtn';
     button.type = 'button';
-    button.textContent = 'Mods';
-    button.title = 'Geometry Dash mods (F8)';
+    button.innerHTML = '<span class="gdModsBtnGem" aria-hidden="true"></span><span class="gdModsBtnLabel">Geode</span>';
+    button.title = 'Geode web mods (F8)';
     button.setAttribute('aria-haspopup', 'dialog');
-    button.addEventListener('click', function () { openPanel('jukebox'); });
+    button.addEventListener('click', function () { openPanel('download'); });
     document.body.appendChild(button);
 
     panelElement = document.createElement('section');
@@ -1372,19 +1390,46 @@
     panelElement.tabIndex = -1;
     panelElement.setAttribute('role', 'dialog');
     panelElement.setAttribute('aria-modal', 'false');
-    panelElement.setAttribute('aria-label', 'Geometry Dash mods');
+    panelElement.setAttribute('aria-label', 'Geode web mods');
     panelElement.innerHTML = [
       '<header class="gdModsHead">',
-        '<div class="gdModsBrand"><span class="gdModsDot"></span><strong>GD Mods</strong><span class="gdModsVer">native web \u00b7 v' + VERSION + '</span></div>',
-        '<div class="gdModsTabs" role="tablist" aria-label="Mods">',
-          '<button type="button" class="gdModsTab is-active" data-gdmods-tab="jukebox" role="tab" aria-selected="true">Jukebox</button>',
+        '<div class="gdModsBrand"><span class="gdModsGem" aria-hidden="true"></span><strong>Geode</strong><span class="gdModsVer">web mods \u00b7 v' + VERSION + '</span></div>',
+        '<div class="gdModsTabs" role="tablist" aria-label="Geode web mods">',
+          '<button type="button" class="gdModsTab is-active" data-gdmods-tab="download" role="tab" aria-selected="true">Download</button>',
+          '<button type="button" class="gdModsTab" data-gdmods-tab="jukebox" role="tab" aria-selected="false">Jukebox</button>',
           '<button type="button" class="gdModsTab" data-gdmods-tab="qol" role="tab" aria-selected="false">QoLMod</button>',
           '<button type="button" class="gdModsTab" data-gdmods-tab="about" role="tab" aria-selected="false">About</button>',
         '</div>',
-        '<button type="button" class="gdModsClose" id="gdModsClose" aria-label="Close mods">\u00d7</button>',
+        '<button type="button" class="gdModsClose" id="gdModsClose" aria-label="Close Geode mods">\u00d7</button>',
       '</header>',
       '<div class="gdModsBody">',
-        '<section class="gdModsPane" data-gdmods-pane="jukebox">',
+        '<section class="gdModsPane" data-gdmods-pane="download">',
+          '<p class="gdModsLead">The mods ported to this browser build are listed below. They are built in and ready to configure.</p>',
+          '<div class="gdGeodeCards">',
+            '<article class="gdGeodeCard">',
+              '<div class="gdGeodeIcon gdGeodeIcon-audio" aria-hidden="true">JB</div>',
+              '<div class="gdGeodeInfo">',
+                '<div class="gdGeodeTitleRow"><strong>Jukebox</strong><span class="gdGeodeVersion">v' + VERSION + '</span><span class="gdGeodeBadge">Installed</span></div>',
+                '<p class="gdGeodeAuthor">Malt web port \u00b7 Audio</p>',
+                '<p class="gdGeodeDesc">Replace Newgrounds song downloads with your own MP3 library, stored in this browser.</p>',
+                '<div class="gdGeodeTags"><span>Newgrounds</span><span>MP3</span><span>IndexedDB</span></div>',
+              '</div>',
+              '<button type="button" class="gdGeodeAction" data-geode-open="jukebox">Configure</button>',
+            '</article>',
+            '<article class="gdGeodeCard">',
+              '<div class="gdGeodeIcon gdGeodeIcon-qol" aria-hidden="true">QoL</div>',
+              '<div class="gdGeodeInfo">',
+                '<div class="gdGeodeTitleRow"><strong>QoLMod</strong><span class="gdGeodeVersion">v' + VERSION + '</span><span class="gdGeodeBadge">Installed</span></div>',
+                '<p class="gdGeodeAuthor">Malt web port \u00b7 Gameplay</p>',
+                '<p class="gdGeodeDesc">Auto Retry, a 0.5\u00d7\u20133\u00d7 game-speed slider and an FPS / attempt overlay.</p>',
+                '<div class="gdGeodeTags"><span>Auto Retry</span><span>Speed</span><span>Overlay</span></div>',
+              '</div>',
+              '<button type="button" class="gdGeodeAction" data-geode-open="qol">Configure</button>',
+            '</article>',
+          '</div>',
+          '<p class="gdModsNote">Geode-style interface for the browser. Jukebox and QoLMod are native JavaScript ports; Windows .geode DLLs cannot run in the WASM build.</p>',
+        '</section>',
+        '<section class="gdModsPane" data-gdmods-pane="jukebox" hidden>',
           '<p class="gdModsLead">Replace a Newgrounds song download with an MP3 from your library. Files stay in this browser.</p>',
           '<div class="gdModsRow">',
             '<button type="button" id="gdModsAddFile" class="gdModsPrimary">Add MP3\u2026</button>',
@@ -1423,19 +1468,20 @@
             '<input type="checkbox" id="gdModsOverlay">',
           '</div>',
           '<div class="gdModsStats"><span>Session deaths <b id="gdModsDeaths">0</b></span><span>Attempt <b id="gdModsAttempt">\u2013</b></span></div>',
-          '<p class="gdModsNote">QoLMod web port: Auto Retry, speed control, FPS/attempt readout. Not a .geode loader.</p>',
+          '<p class="gdModsNote">QoLMod web port: Auto Retry, speed control, FPS/attempt readout. Browser-native JavaScript, not a .geode DLL.</p>',
         '</section>',
         '<section class="gdModsPane" data-gdmods-pane="about" hidden>',
-          '<p><strong>Jukebox</strong> and <strong>QoLMod</strong> are ported natively into this web build. They run as JavaScript with access to the page audio bridge, the network layer and the WASM instance.</p>',
-          '<ul style="margin:8px 0 0 18px;padding:0;color:#a0a0aa">',
-            '<li>No .geode files and no external launcher; mods start from this panel.</li>',
+          '<p><strong>Geode</strong> here is a Geode-style interface for mods ported natively into this web build. It is not the Geode mod loader and does not load .geode files.</p>',
+          '<ul style="margin:8px 0 0 18px;padding:0;color:#b3a5cc">',
+            '<li>Jukebox and QoLMod run as JavaScript with access to the page audio bridge, the network layer and the WASM instance.</li>',
+            '<li>Windows x64 .geode DLLs cannot run in the WASM build, so there is no external mod file to handle.</li>',
             '<li>Custom songs are stored in IndexedDB in this browser.</li>',
             '<li>Login, gjp2 and cloud-sync bodies are never inspected or redirected by mods.</li>',
           '</ul>',
           '<p class="gdModsNote">Developer API: <code>GDMods.on("sound", fn)</code>, <code>GDMods.native.wrapImport(name, fn)</code>, <code>GDMods.native.instance</code>.</p>',
         '</section>',
       '</div>',
-      '<footer class="gdModsFoot"><span id="gdModsStatus"></span><span class="gdModsHint">Tab \u2192 Mods \u00b7 F8</span></footer>'
+      '<footer class="gdModsFoot"><span id="gdModsStatus"></span><span class="gdModsHint">Tab \u2192 Geode \u00b7 F8</span></footer>'
     ].join('');
     document.body.appendChild(panelElement);
     setupTextField(document.getElementById('gdModsUrl'), {
@@ -1457,6 +1503,8 @@
 
     /* Tabs and close. */
     panelElement.addEventListener('click', function (event) {
+      var geodeOpen = event.target.closest('[data-geode-open]');
+      if (geodeOpen) { showTab(geodeOpen.getAttribute('data-geode-open')); return; }
       var tab = event.target.closest('[data-gdmods-tab]');
       if (tab) { showTab(tab.getAttribute('data-gdmods-tab')); return; }
       if (event.target.closest('#gdModsClose')) { closePanel(); return; }
@@ -1660,8 +1708,8 @@
           var button = document.createElement('button');
           button.type = 'button';
           button.id = 'gdModsMenuBtn';
-          button.textContent = 'Mods';
-          button.addEventListener('click', function () { openPanel('jukebox'); });
+          button.textContent = 'Geode';
+          button.addEventListener('click', function () { openPanel('download'); });
           box.appendChild(button);
           return;
         }
@@ -1701,13 +1749,13 @@
     /* Open automatically when Malt or a link asks for it. */
     var params = new URLSearchParams(location.search);
     if (params.get('mods') === '1' || location.hash === '#mods') {
-      setTimeout(function () { openPanel('jukebox'); }, 0);
+      setTimeout(function () { openPanel('download'); }, 0);
     }
     window.addEventListener('message', function (event) {
       if (event.source !== window.parent) return;
       if (event.origin !== location.origin) return;
       var type = event.data && event.data.type;
-      if (type === 'malt-gd-mods') openPanel('jukebox');
+      if (type === 'malt-gd-mods') openPanel('download');
     });
   }
 

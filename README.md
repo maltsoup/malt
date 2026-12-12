@@ -187,10 +187,10 @@ transport badge and logs each attempt to the console.
 
 ### Mods
 
-`gd/mods.js` adds a small native web-mod layer. It is not a `.geode` loader:
-real `.geode` files are Windows x64 DLLs and cannot run in this WASM build.
-The panel instead ports two mods to JavaScript against the page's own hooks
-(Web Audio, the network layer, the frame clock and the WASM boundary):
+`gd/mods.js` adds a Geode-style native web-mod interface. It is not a `.geode`
+loader: real `.geode` files are Windows x64 DLLs and cannot run in this WASM
+build. The **Download** tab lists the mods ported to this build as installed
+entries, and each one links to its settings:
 
 - **Jukebox** keeps an MP3 library in IndexedDB. A Newgrounds song ID can be
   mapped to a library song (or one song can replace every Newgrounds
@@ -204,12 +204,12 @@ The panel instead ports two mods to JavaScript against the page's own hooks
   speed slider from 0.5× to 3×, and a small FPS / attempt / session-death
   readout. Auto Retry waits 150-2000 ms so the death animation can finish.
 
-Open the panel from the in-game **Mods** button, Malt's **Mods** button in
+Open the panel from the in-game **Geode** button, Malt's **Geode** button in
 the bottom-right corner while `/gd/` is open, `F8`, or the existing Tab
-utility menu. The panel is a web-port subset, presented as such; it does not
-claim `.geode` compatibility. Settings are stored in `localStorage`; the
-small developer API is `window.GDMods` (events, Jukebox storage, QoL setters,
-and optional WASM instance/import hooks).
+utility menu. The interface is Geode-styled for familiarity, but it remains a
+web-port subset and does not claim `.geode` compatibility. Settings are
+stored in `localStorage`; the small developer API is `window.GDMods` (events,
+Jukebox storage, QoL setters, and optional WASM instance/import hooks).
 
 ## AnuraOS
 
