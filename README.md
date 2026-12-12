@@ -1,8 +1,8 @@
 # Malt
 
 A minimal private launcher: a flat dark background, centered “coming soon”
-text when signed out, app cards for unkernel, AnuraOS, Geometry Dash and Files
-when signed in, and a white login button in the top-right corner.
+text when signed out, app cards for unkernel, AnuraOS, xCloud, Geometry Dash
+and Files when signed in, and a white login button in the top-right corner.
 
 ## Files
 
@@ -15,6 +15,9 @@ when signed in, and a white login button in the top-right corner.
 - `files.js` — storage UI and presigned upload/download handling.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
   original base href loads the game assets from jsDelivr.
+- `xcloud/index.html` — self-hosted copy of the xCloud single-file build
+  from `maltsoup/xCloud-single-file`; its API base points at
+  `english.127broadband.net` instead of the page origin.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
 - `unkernel/` — the static unkernel build served at `/unkernel/`.
 - `.nojekyll` — tells GitHub Pages to serve the files as-is.
@@ -49,7 +52,7 @@ shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
 
 The signed-out homepage shows only “coming soon” and the login button. Once
-signed in, the unkernel, AnuraOS, Geometry Dash and Files cards appear and
+signed in, the unkernel, AnuraOS, xCloud, Geometry Dash and Files cards appear and
 “coming soon” disappears. The login state is shared across the origin through Supabase's
 `localStorage` session.
 
@@ -109,8 +112,8 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 (the gear next to **Log out**) and turn on **Keep same URL**; it is off by
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
-launcher URL. That currently covers **unkernel**, **AnuraOS**, **Files**
-and **Geometry Dash** (the game card always uses the layer). Other
+launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
+**Files** and **Geometry Dash** (the game card always uses the layer). Other
 external links, downloads, and Ctrl/Cmd/middle-click keep their normal
 browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
@@ -135,6 +138,24 @@ static HTML and loads no third-party resources. Its **Reload** button reloads
 the launcher and restores the open app. This is a visual disguise, not a
 security boundary, and it only covers an app — the signed-in homepage and
 the app's own files are unchanged.
+
+## xCloud
+
+The **xCloud** card opens `/xcloud/`, a self-hosted copy of the single-file
+xCloud build from
+[maltsoup/xCloud-single-file](https://github.com/maltsoup/xCloud-single-file).
+jsDelivr serves HTML files as plain text, so linking to its `index.html`
+shows the source instead of running the app. The copy in this repo is served
+by GitHub Pages with a normal `text/html` content type. The bundle embeds
+its pages, styles and scripts, so only the API calls leave the page.
+
+The build normally derives its API origin from `location.origin`. Because
+this copy is served from `malt.pepr.org`, the fallback is pinned to
+`https://english.127broadband.net`; users can still override it in the
+app's connection settings. xCloud's own virtual history keeps the browser
+on `/xcloud/` while its internal pages change. It also works inside the
+**Keep same URL** frame; the service worker adds the COEP header the
+launcher needs.
 
 ## Geometry Dash
 
