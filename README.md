@@ -179,6 +179,17 @@ Pages, with raw GitHub as the immutable fallback. All three origins send
 cache when it has retained the slices, and the first boot takes a while
 because the 143.6 MiB document still has to be parsed.
 
+Eaglercraft stores worlds in IndexedDB and throws a crash report if the
+first directory write fails, which is common when site data is blocked or
+the disk is full. Before downloading, the loader writes a small test
+record to a scratch database. If that fails, it shows a recovery panel
+instead of booting into a crash: **Play without saving** starts with
+Eaglercraft's `ramdiskMode` (worlds live in memory and vanish when the tab
+closes), while **Reset saved game data** deletes Meteor's IndexedDB
+databases and retries. A `crashReportShow` hook adds the same recovery
+button to Eaglercraft's own crash screen, and records the issue so the
+next visit opens the panel. Storage checks are skipped in no-save mode.
+
 Open a singleplayer world, then press **Right Shift** for Meteor's GUI.
 Features that need a desktop (Discord RPC, raw sockets, Microsoft login)
 are unavailable, as upstream documents. METEORWEB is an unofficial fan

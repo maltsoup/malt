@@ -14,6 +14,8 @@
 
   * { box-sizing: border-box; }
 
+  [hidden] { display: none !important; }
+
   html,
   body { height: 100%; }
 
@@ -54,7 +56,9 @@
   }
 
   .boot {
-    width: min(440px, calc(100vw - 40px));
+    width: min(460px, calc(100vw - 40px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
     padding: 28px 26px 22px;
     border: 1px solid #ffffff17;
     border-radius: 16px;
@@ -83,6 +87,13 @@
     font-size: 24px;
     font-weight: 700;
     letter-spacing: -0.02em;
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   .tagline {
@@ -140,23 +151,97 @@
     overflow-wrap: anywhere;
   }
 
-  .retry {
-    margin-top: 14px;
-    padding: 9px 18px;
-    border: 1px solid #c4a5ff66;
-    border-radius: 8px;
-    background: #7b3cff;
-    color: #fff;
-    font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
+  .warn {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin: 0 auto 14px;
+    border: 1px solid #ffce6b52;
+    border-radius: 50%;
+    background: #ffce6b14;
+    color: #ffd98a;
+    font: 700 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .copy {
+    margin: 0;
+    color: #b3aac8;
+    font-size: 13px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .detail {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border: 1px solid #ffffff12;
+    border-radius: 6px;
+    background: #00000033;
+    color: #8d85a3;
+    font: 500 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 9px;
+    font: 600 13px/1.2 ui-sans-serif, system-ui, sans-serif;
     cursor: pointer;
   }
 
-  .retry:hover { background: #8b4dff; }
-
-  .retry:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
   }
+
+  .btn-primary {
+    border: 1px solid #c4a5ff66;
+    background: #7b3cff;
+    color: #fff;
+    box-shadow: 0 8px 24px #7b3cff3d;
+  }
+
+  .btn-primary:hover { background: #8b4dff; }
+
+  .btn-secondary {
+    border: 1px solid #ffffff24;
+    background: #1d1828;
+    color: #ddd5ee;
+  }
+
+  .btn-secondary:hover { background: #282138; }
+
+  .btn-ghost {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #9f97b5;
+  }
+
+  .btn-ghost:hover { color: #e4dcf4; }
+
+  .btn-danger {
+    border: 1px solid #ff6b6b66;
+    background: #b32626;
+    color: #fff;
+  }
+
+  .btn-danger:hover { background: #c92e2e; }
+
+  .btn[disabled] {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .flush { margin-top: 14px; }
 
   .foot {
     margin: 20px 0 0;
@@ -184,17 +269,48 @@
   <div class="mark" aria-hidden="true">✦</div>
   <h1>Meteor</h1>
   <p class="tagline">Meteor Client 26.2 · Eaglercraft</p>
-  <div class="progress" id="progress" role="progressbar" aria-label="Game download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-    <div id="fill"></div>
+
+  <div id="boot-view">
+    <div class="progress" id="progress" role="progressbar" aria-label="Game download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="fill"></div>
+    </div>
+    <p class="status" id="status">Preparing download…</p>
+    <p class="hint" id="hint">First load downloads about 144 MB. Later loads reuse the browser cache when it keeps the slices.</p>
+    <p class="error" id="error" role="alert" hidden></p>
+    <button class="btn btn-primary flush" id="retry" type="button" hidden>Try again</button>
+    <p class="foot">
+      Open a singleplayer world, then press <kbd>Right Shift</kbd> for Meteor.<br>
+      <a href="https://github.com/Down1oads/METEORWEB" target="_blank" rel="noreferrer">Unofficial fan port</a>
+    </p>
   </div>
-  <p class="status" id="status">Preparing download…</p>
-  <p class="hint" id="hint">First load downloads about 144 MB. Later loads reuse the browser cache when it keeps the slices.</p>
-  <p class="error" id="error" role="alert" hidden></p>
-  <button class="retry" id="retry" type="button" hidden>Try again</button>
-  <p class="foot">
-    Open a singleplayer world, then press <kbd>Right Shift</kbd> for Meteor.<br>
-    <a href="https://github.com/Down1oads/METEORWEB" target="_blank" rel="noreferrer">Unofficial fan port</a>
-  </p>
+
+  <div id="storage-view" hidden>
+    <div class="warn" aria-hidden="true">!</div>
+    <h2 id="storage-title">Browser storage is not available</h2>
+    <p class="copy" id="storage-copy">
+      Meteor saves worlds with the browser's IndexedDB storage, and this
+      browser refused a test write. A normal launch would crash while
+      starting.
+    </p>
+    <p class="detail" id="storage-detail" hidden></p>
+    <div class="actions" id="storage-actions">
+      <button class="btn btn-primary" id="play-nosave" type="button">Play without saving</button>
+      <button class="btn btn-secondary" id="reset-storage" type="button">Reset saved game data</button>
+      <button class="btn btn-ghost" id="retry-storage" type="button">Try again</button>
+    </div>
+    <div class="actions" id="reset-confirm" hidden>
+      <p class="copy">
+        This deletes the worlds and game data Meteor saved in this browser,
+        which may fix a corrupted database. Your Malt account is not
+        affected, and other tabs running Meteor must be closed first.
+      </p>
+      <button class="btn btn-danger" id="reset-yes" type="button">Delete saved data</button>
+      <button class="btn btn-ghost" id="reset-cancel" type="button">Cancel</button>
+    </div>
+    <p class="foot">
+      <a href="#" id="force-normal">Launch normally anyway</a>
+    </p>
+  </div>
 </main>
 <script>
 (() => {
@@ -230,6 +346,23 @@
     },
   ];
 
+  const NOSAVE_KEY = 'malt-meteor-nosave';
+  const ISSUE_KEY = 'malt-meteor-storage-issue';
+  const PROBE_DB = 'malt-meteor-storage-probe';
+
+  const bootView = document.getElementById('boot-view');
+  const storageView = document.getElementById('storage-view');
+  const storageTitle = document.getElementById('storage-title');
+  const storageCopy = document.getElementById('storage-copy');
+  const storageDetail = document.getElementById('storage-detail');
+  const storageActions = document.getElementById('storage-actions');
+  const resetConfirm = document.getElementById('reset-confirm');
+  const playNoSave = document.getElementById('play-nosave');
+  const resetStorage = document.getElementById('reset-storage');
+  const retryStorage = document.getElementById('retry-storage');
+  const resetYes = document.getElementById('reset-yes');
+  const resetCancel = document.getElementById('reset-cancel');
+  const forceNormal = document.getElementById('force-normal');
   const fill = document.getElementById('fill');
   const progress = document.getElementById('progress');
   const status = document.getElementById('status');
@@ -237,12 +370,136 @@
   const error = document.getElementById('error');
   const retry = document.getElementById('retry');
 
+  let noSave = false;
   let finished = 0;
   let streaming = 0;
   let activePart = 0;
 
   function mib(bytes) {
     return (bytes / 1048576).toFixed(1);
+  }
+
+  function sessionSet(key, value) {
+    try { sessionStorage.setItem(key, value); } catch {}
+  }
+
+  function sessionRemove(key) {
+    try { sessionStorage.removeItem(key); } catch {}
+  }
+
+  function rememberNoSave() {
+    sessionSet(NOSAVE_KEY, '1');
+  }
+
+  function forgetNoSave() {
+    sessionRemove(NOSAVE_KEY);
+  }
+
+  function hasNoSave() {
+    try { return sessionStorage.getItem(NOSAVE_KEY) === '1'; } catch { return false; }
+  }
+
+  function markStorageIssue() {
+    try { localStorage.setItem(ISSUE_KEY, '1'); } catch {}
+  }
+
+  function clearStorageIssue() {
+    try { localStorage.removeItem(ISSUE_KEY); } catch {}
+  }
+
+  function hasStorageIssue() {
+    try { return localStorage.getItem(ISSUE_KEY) === '1'; } catch { return false; }
+  }
+
+  function describeError(e) {
+    if (!e) return 'unknown error';
+    if (typeof e === 'string') return e;
+    const name = e.name || 'Error';
+    return e.message ? name + ': ' + e.message : name;
+  }
+
+  // Eaglercraft writes directory markers before anything else. If IndexedDB
+  // transactions are blocked or the disk is full, that first write throws and
+  // the game shows a crash report before the title screen. Test a small write
+  // in a scratch database so the choice can happen before the 144 MB download.
+  function probeStorage() {
+    return new Promise((resolve) => {
+      let settled = false;
+      let db = null;
+      const timer = setTimeout(() => finish(false, 'the storage check timed out'), 5000);
+
+      function finish(ok, detail) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { if (db) db.close(); } catch {}
+        if (ok) {
+          try {
+            const del = indexedDB.deleteDatabase(PROBE_DB);
+            del.onerror = () => {};
+            del.onblocked = () => {};
+          } catch {}
+        }
+        resolve({ ok, detail: detail || '' });
+      }
+
+      try {
+        const request = indexedDB.open(PROBE_DB, 1);
+        request.onupgradeneeded = () => {
+          try { request.result.createObjectStore('probe'); } catch {}
+        };
+        request.onerror = () => finish(false, describeError(request.error));
+        request.onblocked = () => finish(false, 'storage is blocked by another tab');
+        request.onsuccess = () => {
+          db = request.result;
+          try {
+            const tx = db.transaction('probe', 'readwrite');
+            tx.objectStore('probe').put(new Uint8Array(65536), 'probe');
+            tx.oncomplete = () => finish(true);
+            tx.onerror = () => finish(false, tx.error ? describeError(tx.error) : 'the write failed');
+            tx.onabort = () => finish(false, tx.error ? describeError(tx.error) : 'the write was aborted');
+          } catch (e) {
+            finish(false, describeError(e));
+          }
+        };
+      } catch (e) {
+        finish(false, describeError(e));
+      }
+    });
+  }
+
+  function deleteDatabase(name) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, 2500);
+      try {
+        const request = indexedDB.deleteDatabase(name);
+        request.onsuccess = () => { clearTimeout(timer); resolve(); };
+        request.onerror = () => { clearTimeout(timer); resolve(); };
+        request.onblocked = () => {};
+      } catch {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  }
+
+  async function resetGameStorage() {
+    let names = [];
+    try {
+      if (indexedDB.databases) {
+        const list = await indexedDB.databases();
+        names = list.map((entry) => entry && entry.name).filter(Boolean);
+      }
+    } catch {}
+    names.push(
+      '_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_worlds',
+      '_net_lax1dude_eaglercraft_v1_8_internal_PlatformFilesystem_1_8_8_resourcePacks'
+    );
+    const targets = Array.from(new Set(names)).filter((name) =>
+      /lax1dude|eaglercraft|platformfilesystem|^worlds$|^resourcePacks$/i.test(name)
+    );
+    await Promise.all(targets.map(deleteDatabase));
+    return targets.length;
   }
 
   function setProgress(got) {
@@ -254,7 +511,8 @@
       return;
     }
     status.textContent =
-      'Downloading ' + (activePart + 1) + ' of ' + PARTS.length + ' · ' +
+      (noSave ? 'No-save mode · ' : '') + 'Downloading ' +
+      (activePart + 1) + ' of ' + PARTS.length + ' · ' +
       mib(got) + ' / ' + mib(TOTAL) + ' MB (' + Math.floor(pct) + '%)';
   }
 
@@ -309,9 +567,153 @@
     throw new Error(part.name + ': ' + (lastError ? lastError.message : 'no source available'));
   }
 
+  // The game assigns window.eaglercraftXOpts in its own inline script. Trap
+  // that assignment so options can be adjusted without editing the 143 MiB
+  // payload: force RAM-only worlds in no-save mode and keep a crash hook.
+  function installOptions(safeMode) {
+    let opts = null;
+    try {
+      Object.defineProperty(window, 'eaglercraftXOpts', {
+        configurable: true,
+        enumerable: true,
+        get() { return opts; },
+        set(value) {
+          if (value && typeof value === 'object') {
+            if (safeMode) value.ramdiskMode = true;
+            const previous = value.hooks && typeof value.hooks === 'object' ? value.hooks : {};
+            value.hooks = Object.assign({}, previous, { crashReportShow: onCrash });
+          }
+          opts = value;
+        },
+      });
+    } catch (e) {
+      console.warn('METEOR: could not install launch options', e);
+    }
+  }
+
+  function onCrash(report, addMessage) {
+    markStorageIssue();
+    if (typeof addMessage === 'function') {
+      try {
+        addMessage(
+          'Malt: browser storage refused the save, so Meteor stopped.\n' +
+          'Use "Reload without saving" below, or free disk space and try again.'
+        );
+      } catch {}
+    }
+    addRecoveryButton();
+  }
+
+  function addRecoveryButton(attempt = 0) {
+    if (document.getElementById('malt-meteor-recovery')) return;
+    if (!document.body) {
+      if (attempt < 24) setTimeout(() => addRecoveryButton(attempt + 1), 250);
+      return;
+    }
+    const button = document.createElement('button');
+    button.id = 'malt-meteor-recovery';
+    button.type = 'button';
+    button.textContent = 'Reload without saving';
+    button.style.cssText = [
+      'position:fixed',
+      'left:50%',
+      'bottom:20px',
+      'transform:translateX(-50%)',
+      'z-index:2147483647',
+      'padding:12px 22px',
+      'border:1px solid #c4a5ff88',
+      'border-radius:10px',
+      'background:#7b3cff',
+      'color:#fff',
+      'font:600 14px/1 ui-sans-serif,system-ui,sans-serif',
+      'cursor:pointer',
+      'box-shadow:0 10px 30px #00000099',
+    ].join(';');
+    button.addEventListener('mouseenter', () => { button.style.background = '#8b4dff'; });
+    button.addEventListener('mouseleave', () => { button.style.background = '#7b3cff'; });
+    button.addEventListener('click', () => {
+      rememberNoSave();
+      location.reload();
+    });
+    document.body.appendChild(button);
+  }
+
+  function showNoSaveBadge() {
+    setTimeout(() => {
+      if (!document.body || document.getElementById('malt-meteor-nosave-badge')) return;
+      const badge = document.createElement('div');
+      badge.id = 'malt-meteor-nosave-badge';
+      badge.textContent = 'Meteor is running without saving';
+      badge.style.cssText = [
+        'position:fixed',
+        'top:12px',
+        'left:50%',
+        'transform:translateX(-50%)',
+        'z-index:2147483647',
+        'pointer-events:none',
+        'padding:8px 14px',
+        'border:1px solid #ffce6b66',
+        'border-radius:999px',
+        'background:#2a1f08e6',
+        'color:#ffd98a',
+        'font:600 12px/1 ui-sans-serif,system-ui,sans-serif',
+        'box-shadow:0 8px 30px #00000088',
+      ].join(';');
+      document.body.appendChild(badge);
+      setTimeout(() => badge.remove(), 12000);
+    }, 1500);
+  }
+
+  function showStorageView(kind, detail) {
+    bootView.hidden = true;
+    storageView.hidden = false;
+    storageActions.hidden = false;
+    resetConfirm.hidden = true;
+    resetYes.disabled = false;
+    resetYes.textContent = 'Delete saved data';
+    storageTitle.textContent = kind === 'crash'
+      ? 'Meteor could not save game data'
+      : 'Browser storage is not available';
+    storageCopy.textContent = kind === 'crash'
+      ? 'The last launch stopped because this browser refused to write Meteor\'s game data. Try again, or play without saving worlds.'
+      : 'Meteor saves worlds with the browser\'s IndexedDB storage, and this browser refused a test write. A normal launch would crash while starting. You can still play without saving, or clear Meteor\'s saved data and retry.';
+    if (detail) {
+      storageDetail.hidden = false;
+      storageDetail.textContent = detail;
+    } else {
+      storageDetail.hidden = true;
+      storageDetail.textContent = '';
+    }
+  }
+
+  async function start() {
+    if (hasNoSave()) {
+      noSave = true;
+      boot();
+      return;
+    }
+    if (hasStorageIssue()) {
+      showStorageView('crash');
+      return;
+    }
+    const result = await probeStorage();
+    if (result.ok) {
+      boot();
+      return;
+    }
+    showStorageView('probe', result.detail);
+  }
+
   async function boot() {
+    bootView.hidden = false;
+    storageView.hidden = true;
     error.hidden = true;
     retry.hidden = true;
+    installOptions(noSave);
+    if (noSave) {
+      hint.textContent =
+        'No-save mode: browser storage is unavailable, so worlds disappear when this tab closes.';
+    }
     try {
       const texts = [];
       for (let i = 0; i < PARTS.length; i++) {
@@ -326,8 +728,12 @@
         requestAnimationFrame(() => requestAnimationFrame(resolve));
       });
       document.open();
-      for (const text of texts) document.write(text);
+      for (let i = 0; i < texts.length; i++) {
+        document.write(texts[i]);
+        texts[i] = null;
+      }
       document.close();
+      if (noSave) showNoSaveBadge();
     } catch (e) {
       console.error('METEOR: load failed', e);
       error.hidden = false;
@@ -340,8 +746,62 @@
     }
   }
 
+  playNoSave.addEventListener('click', () => {
+    noSave = true;
+    rememberNoSave();
+    clearStorageIssue();
+    boot();
+  });
+
+  retryStorage.addEventListener('click', async () => {
+    clearStorageIssue();
+    forgetNoSave();
+    noSave = false;
+    const result = await probeStorage();
+    if (result.ok) {
+      boot();
+    } else {
+      showStorageView('probe', result.detail);
+    }
+  });
+
+  resetStorage.addEventListener('click', () => {
+    storageActions.hidden = true;
+    resetConfirm.hidden = false;
+    resetYes.focus();
+  });
+
+  resetCancel.addEventListener('click', () => {
+    resetConfirm.hidden = true;
+    storageActions.hidden = false;
+    resetStorage.focus();
+  });
+
+  resetYes.addEventListener('click', async () => {
+    resetYes.disabled = true;
+    resetYes.textContent = 'Deleting…';
+    await resetGameStorage();
+    forgetNoSave();
+    clearStorageIssue();
+    noSave = false;
+    const result = await probeStorage();
+    if (result.ok) {
+      boot();
+    } else {
+      showStorageView('probe', result.detail);
+    }
+  });
+
+  forceNormal.addEventListener('click', (event) => {
+    event.preventDefault();
+    forgetNoSave();
+    clearStorageIssue();
+    noSave = false;
+    boot();
+  });
+
   retry.addEventListener('click', () => location.reload());
-  boot();
+  start();
 })();
 </script>
 </body>
