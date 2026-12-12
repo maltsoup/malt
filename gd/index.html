@@ -188,8 +188,10 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
 </script>
 <script>
 /* Encrypted Geometry Dash transport.
-   Boomlings blocks requests from datacenter ASNs, which is why the plain CORS
-   proxies above cannot load online levels or accept logins. epoxy runs TLS in
+   Boomlings, RobTop's account-sync host and Newgrounds block requests from
+   datacenter ASNs, which is why the plain CORS proxies above cannot load
+   online levels, accept logins, sync cloud saves or fetch custom songs.
+   epoxy runs TLS in
    WebAssembly and tunnels it over WISP, so the TLS session still ends in this
    page: a relay only forwards encrypted bytes and never sees credentials or
    level data. The plain proxies above remain as a fallback for everything
@@ -263,7 +265,7 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     return list;
   }
 
-  function boomlingsTarget(input) {
+  function encryptedTarget(input) {
     var raw = typeof input === 'string' ? input : (input && input.url);
     if (typeof raw !== 'string') return null;
     var value = raw;
@@ -275,7 +277,12 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     if (!/^https?:\/\//i.test(value)) return null;
     try {
       var url = new URL(value);
-      if (!/(^|\.)boomlings\.com$/i.test(url.hostname)) return null;
+      var host = url.hostname.toLowerCase();
+      var supported = /(^|\.)boomlings\.com$/.test(host) ||
+        /(^|\.)robtopgames\.(org|com)$/.test(host) ||
+        (/(^|\.)newgrounds\.com$/.test(host) && /^\/audio\/download\//i.test(url.pathname)) ||
+        /(^|\.)(audio|audio-download)\.ngfiles\.com$/.test(host);
+      if (!supported) return null;
       if (url.protocol === 'http:') url.protocol = 'https:';
       return url.href;
     } catch (e) { return null; }
@@ -351,7 +358,7 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
   window.__gdNetState = { transport: 'epoxy', wisp: null, status: 0 };
 
   window.fetch = function (input, init) {
-    var target = boomlingsTarget(input);
+    var target = encryptedTarget(input);
     if (!target) return nativeFetch(input, init);
     var options = init;
     if (typeof Request !== 'undefined' && input instanceof Request) {

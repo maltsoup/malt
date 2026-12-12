@@ -168,10 +168,12 @@ AGPL-3.0-only; see `libs/epoxy/LICENSE` and
 <https://github.com/MercuryWorkshop/epoxy-tls>). The 300 MB game payload is
 still loaded from jsDelivr and is not copied here.
 
-`gd/index.html` tries the encrypted transport first for
-`boomlings.com` requests and falls back to the old proxy list for everything
-except account requests. A body containing `password` or `gjp2` is never
-handed to a plain proxy, even when every WISP relay is unreachable.
+`gd/index.html` tries the encrypted transport first for `boomlings.com`,
+RobTop's account-sync host (`robtopgames.org`, returned by
+`getAccountURL.php`) and Newgrounds audio downloads (`newgrounds.com` and
+`ngfiles.com`), and falls back to the old proxy list for everything else.
+A body containing `password` or `gjp2` is never handed to a plain proxy, even
+when every WISP relay is unreachable.
 
 Relays are tried in order and the last working one is remembered. The
 defaults are `wss://wisp.mercurywork.shop/`, `wss://wisp.freewisp.org/`,
