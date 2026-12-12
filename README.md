@@ -238,13 +238,16 @@ RobTop's account-sync host (`robtopgames.org`, returned by
 A body containing `password` or `gjp2` is never handed to a plain proxy, even
 when every WISP relay is unreachable.
 
-Newgrounds returns 403 to datacenter ASNs and to WISP relays. The
-`getGJSongInfo.php` response includes the real file URL in field 10 (usually
-RobTop's mirror at `geometrydashcontent.b-cdn.net`, or `audio.ngfiles.com`
-for songs RobTop does not mirror). A download from
-`newgrounds.com/audio/download/<id>` tries that URL first, then the RobTop
-mirror, then Newgrounds itself. The `ngfiles.com` path goes through the
-encrypted transport; the RobTop mirror goes through the CORS proxy list.
+Newgrounds' download page (`www.newgrounds.com/audio/download/<id>`) returns
+403 to datacenter ASNs and to WISP relays, but the actual files live on
+`audio.ngfiles.com`, which works through the relay. The `getGJSongInfo.php`
+response includes the real file URL in field 10 (usually RobTop's mirror at
+`geometrydashcontent.b-cdn.net`, or `audio.ngfiles.com` for songs RobTop does
+not mirror). A download from `newgrounds.com/audio/download/<id>` tries that
+URL first, then the RobTop mirror, then Newgrounds itself; if the game skipped
+the info call, the wrapper requests it once. The `ngfiles.com` path goes
+through the encrypted transport; the RobTop mirror goes through the CORS proxy
+list.
 
 This build uses `wss://wisp.freewisp.org/` as its only WISP relay. Any old
 `localStorage.gdWispUrl` value is removed on load, and the old `?wisp=` /
