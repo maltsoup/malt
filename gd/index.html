@@ -199,14 +199,7 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
 (function () {
   'use strict';
   var WISP_KEY = 'gdWispUrl';
-  var DEFAULT_WISPS = [
-    'wss://wisp.mercurywork.shop/',
-    'wss://wisp.freewisp.org/',
-    'wss://anura.pro/',
-    'wss://wisp.webmc.fun/',
-    'wss://petezahgames.com/wisp/',
-    'wss://shadow.curesoutpost.com/api/wisp/'
-  ];
+  var WISP_URL = 'wss://wisp.freewisp.org/';
   var nativeFetch = window.fetch.bind(window);
   var modulePromise = null;
   var clients = Object.create(null);
@@ -226,43 +219,11 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     badge.textContent = message;
   }
 
-  function normalizeWisp(value) {
-    if (typeof value !== 'string') return null;
-    var raw = value.trim();
-    if (!raw || !/^wss?:\/\//i.test(raw)) return null;
-    try {
-      var url = new URL(raw);
-      if (url.protocol === 'ws:' && location.protocol === 'https:') return null;
-      url.hash = '';
-      if (url.pathname.charAt(url.pathname.length - 1) !== '/') url.pathname += '/';
-      return url.href;
-    } catch (e) { return null; }
-  }
-
   function wispCandidates() {
-    var list = [];
-    function add(value) {
-      var url = normalizeWisp(value);
-      if (url && list.indexOf(url) < 0) list.push(url);
-    }
-    try {
-      var params = new URLSearchParams(location.search);
-      var fromQuery = params.get('wisp') || params.get('relay');
-      if (fromQuery) {
-        add(fromQuery);
-        var normalized = normalizeWisp(fromQuery);
-        if (normalized) try { localStorage.setItem(WISP_KEY, normalized); } catch (e) {}
-      }
-    } catch (e) {}
-    try {
-      var saved = localStorage.getItem(WISP_KEY);
-      if (saved) {
-        if (normalizeWisp(saved)) add(saved);
-        else localStorage.removeItem(WISP_KEY);
-      }
-    } catch (e) {}
-    for (var i = 0; i < DEFAULT_WISPS.length; i++) add(DEFAULT_WISPS[i]);
-    return list;
+    /* Freewisp is the only relay this build uses. Remove the old selectable
+       relay so a previously saved mercurywork/anura URL cannot win. */
+    try { localStorage.removeItem(WISP_KEY); } catch (e) {}
+    return [WISP_URL];
   }
 
   function encryptedTarget(input) {
@@ -297,14 +258,85 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     } catch (e) { return false; }
   }
 
-  function songMirror(target) {
+  var songSources = Object.create(null);
+  window.__gdSongSources = songSources;
+
+  function songId(target) {
     try {
       var url = new URL(target);
       if (!/(^|\.)newgrounds\.com$/.test(url.hostname)) return null;
       var match = /^\/audio\/download\/(\d+)(?:\/|$)/i.exec(url.pathname);
-      if (!match) return null;
-      return 'https://geometrydashcontent.b-cdn.net/songs/' + match[1] + '.mp3';
+      return match ? match[1] : null;
     } catch (e) { return null; }
+  }
+
+  function rememberSongSource(text) {
+    try {
+      var parts = String(text).split('~|~');
+      var fields = Object.create(null);
+      for (var i = 0; i + 1 < parts.length; i += 2) fields[parts[i]] = parts[i + 1];
+      var id = fields['1'];
+      var source = fields['10'];
+      if (!id || !source) return;
+      source = decodeURIComponent(source);
+      if (!/^https?:\/\//i.test(source)) return;
+      songSources[id] = source;
+    } catch (e) {}
+  }
+
+  function songCandidates(id, target) {
+    var list = [];
+    function add(url) {
+      if (!url) return;
+      for (var i = 0; i < list.length; i++) if (list[i].url === url) return;
+      var encrypted = false;
+      try { encrypted = /(^|\.)(newgrounds\.com|ngfiles\.com)$/i.test(new URL(url).hostname); } catch (e) {}
+      list.push({ url: url, encrypted: encrypted });
+    }
+    add(songSources[id]);
+    add('https://geometrydashcontent.b-cdn.net/songs/' + id + '.mp3');
+    add(target);
+    return list;
+  }
+
+  function plainOptions(options) {
+    if (!options || typeof Request === 'undefined' || !(options instanceof Request)) return options;
+    return { method: options.method, headers: options.headers, signal: options.signal };
+  }
+
+  function songFetch(candidate, options) {
+    if (candidate.encrypted) return epoxyFetch(candidate.url, options);
+    return nativeFetch(candidate.url, options).then(function (response) {
+      if (response.ok) return response;
+      return epoxyFetch(candidate.url, options);
+    }, function () {
+      return epoxyFetch(candidate.url, options);
+    });
+  }
+
+  function trySongCandidates(list, index, options) {
+    if (index >= list.length) return Promise.reject(new Error('song download failed'));
+    var candidate = list[index];
+    return songFetch(candidate, options).then(function (response) {
+      if (response.ok) {
+        window.__gdNetState = { transport: candidate.encrypted ? 'epoxy' : 'proxy', wisp: candidate.encrypted ? WISP_URL : null, status: response.status };
+        log('song ' + (index + 1) + '/' + list.length + ' - ' + candidate.url);
+        return response;
+      }
+      log('song ' + response.status + ' - ' + candidate.url);
+      return trySongCandidates(list, index + 1, options);
+    }, function (error) {
+      log('song failed - ' + candidate.url + ': ' + (error && error.message || error));
+      return trySongCandidates(list, index + 1, options);
+    });
+  }
+
+  function withSongInfo(target, response) {
+    if (!/\/database\/getGJSongInfo\.php(?:\?|$)/i.test(target) || !response || !response.ok) return Promise.resolve(response);
+    return response.clone().text().then(function (text) {
+      rememberSongSource(text);
+      return response;
+    }, function () { return response; });
   }
 
   function loadModule() {
@@ -350,7 +382,6 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
         var response = await withTimeout(client.fetch(target, init || {}), 20000);
         if (!response || !response.status) throw new Error('empty response');
         nextWisp = index;
-        try { localStorage.setItem(WISP_KEY, wisp); } catch (e) {}
         window.__gdNetState = { transport: 'epoxy', wisp: wisp, status: response.status };
         log('encrypted ' + wisp + ' - ' + target.replace(/^https?:\/\/[^/]+/, ''));
         return response;
@@ -376,38 +407,23 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     }
     var secret = hasSecret(options);
     var method = (options && options.method) || 'GET';
-    var mirror = /^GET$/i.test(method) ? songMirror(target) : null;
-    if (mirror) {
-      /* Newgrounds returns 403 to datacenter and relay IPs, but RobTop mirrors
-         every downloadable song on his content CDN. Try the CDN through the
-         existing proxy list first, then the relayed CDN, then Newgrounds. */
-      return nativeFetch(mirror, options).then(function (response) {
-        if (response.ok) {
-          window.__gdNetState = { transport: 'cdn', wisp: null, status: response.status };
-          log('song cdn ' + mirror);
-          return response;
-        }
-        log('song cdn ' + response.status + ' - trying newgrounds');
-        return epoxyFetch(target, options);
-      }, function () {
-        return epoxyFetch(mirror, options).then(function (response) {
-          if (response.ok) {
-            window.__gdNetState = { transport: 'epoxy', wisp: null, status: response.status };
-            log('song cdn via relay ' + mirror);
-            return response;
-          }
-          return epoxyFetch(target, options);
-        }, function () {
-          return epoxyFetch(target, options);
-        });
-      });
+    var id = /^GET$/i.test(method) ? songId(target) : null;
+    if (id) {
+      /* The game asks newgrounds.com/audio/download/<id>, but getGJSongInfo
+         already returned the real file URL in field 10. Use that first, then
+         RobTop's mirror, then Newgrounds itself. */
+      return trySongCandidates(songCandidates(id, target), 0, plainOptions(options));
     }
-    return epoxyFetch(target, options).catch(function (error) {
+    return epoxyFetch(target, options).then(function (response) {
+      return withSongInfo(target, response);
+    }).catch(function (error) {
       /* Never hand credentials to an unencrypted relay. Everything else can
          still try the old proxy list if WISP itself is blocked. */
       if (secret) throw error;
       log('plain proxy fallback: ' + (error && error.message || error));
-      return nativeFetch(input, init);
+      return nativeFetch(input, init).then(function (response) {
+        return withSongInfo(target, response);
+      });
     });
   };
 })();

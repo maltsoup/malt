@@ -238,21 +238,18 @@ RobTop's account-sync host (`robtopgames.org`, returned by
 A body containing `password` or `gjp2` is never handed to a plain proxy, even
 when every WISP relay is unreachable.
 
-Newgrounds returns 403 to datacenter ASNs and to the WISP relays, so a song
-download from `newgrounds.com/audio/download/<id>` is rewritten to RobTop's
-public mirror at `https://geometrydashcontent.b-cdn.net/songs/<id>.mp3`.
-The mirror is fetched through the existing CORS proxy list; if it 404s, the
-game retries the original Newgrounds URL through the encrypted transport.
+Newgrounds returns 403 to datacenter ASNs and to WISP relays. The
+`getGJSongInfo.php` response includes the real file URL in field 10 (usually
+RobTop's mirror at `geometrydashcontent.b-cdn.net`, or `audio.ngfiles.com`
+for songs RobTop does not mirror). A download from
+`newgrounds.com/audio/download/<id>` tries that URL first, then the RobTop
+mirror, then Newgrounds itself. The `ngfiles.com` path goes through the
+encrypted transport; the RobTop mirror goes through the CORS proxy list.
 
-Relays are tried in order and the last working one is remembered. The
-defaults are `wss://wisp.mercurywork.shop/`, `wss://wisp.freewisp.org/`,
-`wss://anura.pro/`, `wss://wisp.webmc.fun/`,
-`wss://petezahgames.com/wisp/` and
-`wss://shadow.curesoutpost.com/api/wisp/`; the first two match the relays
-AnuraOS already uses on this site. To use your own relay, add
-`?wisp=wss://your-relay.example/` (or `?relay=...`) to the game URL; the
-address is saved in `localStorage.gdWispUrl`. `?netdebug=1` shows a small
-transport badge and logs each attempt to the console.
+This build uses `wss://wisp.freewisp.org/` as its only WISP relay. Any old
+`localStorage.gdWispUrl` value is removed on load, and the old `?wisp=` /
+`?relay=` overrides are gone. `?netdebug=1` shows a small transport badge and
+logs each attempt to the console.
 
 ### Mods
 
