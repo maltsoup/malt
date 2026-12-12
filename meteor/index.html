@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meteor — Malt</title>
+<meta name="theme-color" content="#08080c">
+<style>
+  :root {
+    color-scheme: dark;
+    --accent: #b184ff;
+    --accent-deep: #7b3cff;
+  }
+
+  * { box-sizing: border-box; }
+
+  html,
+  body { height: 100%; }
+
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background:
+      radial-gradient(70% 90% at 50% -10%, #241641 0%, transparent 62%),
+      #08080c;
+    color: #ece7f7;
+    font: 400 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  .back {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    padding: 8px 12px;
+    border: 1px solid #ffffff1f;
+    border-radius: 8px;
+    background: #00000073;
+    color: #ccc3e3;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .back:hover {
+    border-color: #ffffff45;
+    color: #fff;
+  }
+
+  .back:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .boot {
+    width: min(440px, calc(100vw - 40px));
+    padding: 28px 26px 22px;
+    border: 1px solid #ffffff17;
+    border-radius: 16px;
+    background: #111018d9;
+    box-shadow: 0 24px 80px #0000009c;
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 14px;
+    border: 1px solid #c4a5ff4d;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #7b3cff47, #1b1230);
+    color: #d8c4ff;
+    font-size: 25px;
+    box-shadow: 0 0 34px #7b3cff3d;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .tagline {
+    margin: 5px 0 22px;
+    color: #9b93b2;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  .progress {
+    height: 8px;
+    overflow: hidden;
+    border: 1px solid #ffffff14;
+    border-radius: 999px;
+    background: #211b31;
+  }
+
+  #fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent-deep), var(--accent));
+    box-shadow: 0 0 16px #9c62ff8c;
+    transition: width 0.16s ease-out;
+  }
+
+  .status {
+    margin: 12px 0 0;
+    color: #d9d2ea;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hint {
+    margin: 12px 0 0;
+    color: #8d85a3;
+    font-size: 12px;
+  }
+
+  .hint a,
+  .foot a {
+    color: #b9a4e8;
+  }
+
+  .error {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border: 1px solid #ff6b6b3d;
+    border-radius: 8px;
+    background: #ff4d4d12;
+    color: #ffb2b2;
+    font-size: 12px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .retry {
+    margin-top: 14px;
+    padding: 9px 18px;
+    border: 1px solid #c4a5ff66;
+    border-radius: 8px;
+    background: #7b3cff;
+    color: #fff;
+    font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+
+  .retry:hover { background: #8b4dff; }
+
+  .retry:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+
+  .foot {
+    margin: 20px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid #ffffff0f;
+    color: #7f7794;
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+
+  kbd {
+    padding: 1px 5px;
+    border: 1px solid #ffffff24;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #221c30;
+    color: #d8d0e8;
+    font: 600 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+</style>
+</head>
+<body>
+<a class="back" id="back" href="/">← Malt</a>
+<main class="boot">
+  <div class="mark" aria-hidden="true">✦</div>
+  <h1>Meteor</h1>
+  <p class="tagline">Meteor Client 26.2 · Eaglercraft</p>
+  <div class="progress" id="progress" role="progressbar" aria-label="Game download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div id="fill"></div>
+  </div>
+  <p class="status" id="status">Preparing download…</p>
+  <p class="hint" id="hint">First load downloads about 144 MB. Later loads reuse the browser cache when it keeps the slices.</p>
+  <p class="error" id="error" role="alert" hidden></p>
+  <button class="retry" id="retry" type="button" hidden>Try again</button>
+  <p class="foot">
+    Open a singleplayer world, then press <kbd>Right Shift</kbd> for Meteor.<br>
+    <a href="https://github.com/Down1oads/METEORWEB" target="_blank" rel="noreferrer">Unofficial fan port</a>
+  </p>
+</main>
+<script>
+(() => {
+  'use strict';
+
+  // The upstream loader fetches four slices of one 143.6 MiB HTML file.
+  // BUILD is the SHA-256 prefix of that file, so it changes with the game.
+  const BUILD = 'd76f813d7541';
+  const COMMIT = 'afdf3964c0fce468fc3f4fbf456b7971cd26a923';
+  const TOTAL = 150604244;
+  const PARTS = [
+    { name: 'part000.html', bytes: 47185920 },
+    { name: 'part001.html', bytes: 47185920 },
+    { name: 'part002.html', bytes: 47185920 },
+    { name: 'part003.html', bytes: 9046484 },
+  ];
+  // jsDelivr refuses files over 20 MB, so it is only tried for the small
+  // final slice. GitHub Pages is the project's own host; raw GitHub is the
+  // immutable fallback pinned to the commit used above.
+  const SOURCES = [
+    {
+      name: 'jsDelivr',
+      base: 'https://cdn.jsdelivr.net/gh/Down1oads/METEORWEB@' + COMMIT + '/game/',
+      maxBytes: 20 * 1024 * 1024,
+    },
+    {
+      name: 'GitHub Pages',
+      base: 'https://down1oads.github.io/METEORWEB/game/',
+    },
+    {
+      name: 'raw GitHub',
+      base: 'https://raw.githubusercontent.com/Down1oads/METEORWEB/' + COMMIT + '/game/',
+    },
+  ];
+
+  const fill = document.getElementById('fill');
+  const progress = document.getElementById('progress');
+  const status = document.getElementById('status');
+  const hint = document.getElementById('hint');
+  const error = document.getElementById('error');
+  const retry = document.getElementById('retry');
+
+  let finished = 0;
+  let streaming = 0;
+  let activePart = 0;
+
+  function mib(bytes) {
+    return (bytes / 1048576).toFixed(1);
+  }
+
+  function setProgress(got) {
+    const pct = Math.max(0, Math.min(100, (100 * got) / TOTAL));
+    fill.style.width = pct.toFixed(1) + '%';
+    progress.setAttribute('aria-valuenow', String(Math.floor(pct)));
+    if (got >= TOTAL) {
+      status.textContent = 'Starting…';
+      return;
+    }
+    status.textContent =
+      'Downloading ' + (activePart + 1) + ' of ' + PARTS.length + ' · ' +
+      mib(got) + ' / ' + mib(TOTAL) + ' MB (' + Math.floor(pct) + '%)';
+  }
+
+  async function fetchPart(part) {
+    let lastError = null;
+    for (const source of SOURCES) {
+      if (source.maxBytes && part.bytes > source.maxBytes) continue;
+      const url = source.base + part.name + '?v=' + BUILD;
+      try {
+        const response = await fetch(url, {
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'force-cache',
+        });
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status + ' from ' + source.name);
+        }
+        if (!response.body) {
+          const text = await response.text();
+          const size = new Blob([text]).size;
+          streaming = size;
+          setProgress(finished + streaming);
+          finished += size;
+          streaming = 0;
+          return text;
+        }
+        const reader = response.body.getReader();
+        const chunks = [];
+        let bytes = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          bytes += value.length;
+          streaming = bytes;
+          setProgress(finished + streaming);
+        }
+        if (bytes !== part.bytes) {
+          throw new Error(part.name + ' was ' + bytes + ' bytes, expected ' + part.bytes);
+        }
+        finished += bytes;
+        streaming = 0;
+        setProgress(finished);
+        return await new Blob(chunks).text();
+      } catch (e) {
+        lastError = e;
+        streaming = 0;
+        setProgress(finished);
+        console.warn('METEOR: ' + source.name + ' failed for ' + part.name, e);
+      }
+    }
+    throw new Error(part.name + ': ' + (lastError ? lastError.message : 'no source available'));
+  }
+
+  async function boot() {
+    error.hidden = true;
+    retry.hidden = true;
+    try {
+      const texts = [];
+      for (let i = 0; i < PARTS.length; i++) {
+        activePart = i;
+        setProgress(finished);
+        texts.push(await fetchPart(PARTS[i]));
+      }
+      status.textContent = 'Starting…';
+      hint.hidden = true;
+      // Let the "Starting…" state paint before the document is replaced.
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      document.open();
+      for (const text of texts) document.write(text);
+      document.close();
+    } catch (e) {
+      console.error('METEOR: load failed', e);
+      error.hidden = false;
+      error.textContent = 'Could not load the game: ' + e.message;
+      status.textContent = 'Download failed.';
+      hint.hidden = false;
+      hint.innerHTML = 'Check the connection and try again, or ' +
+        '<a href="https://down1oads.github.io/METEORWEB/" target="_blank" rel="noreferrer">open the original page</a>.';
+      retry.hidden = false;
+    }
+  }
+
+  retry.addEventListener('click', () => location.reload());
+  boot();
+})();
+</script>
+</body>
+</html>

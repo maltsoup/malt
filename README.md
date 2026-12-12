@@ -1,8 +1,9 @@
 # Malt
 
 A minimal private launcher: a flat dark background, centered “coming soon”
-text when signed out, app cards for unkernel, AnuraOS, xCloud, Geometry Dash
-and Files when signed in, and a white login button in the top-right corner.
+text when signed out, app cards for unkernel, AnuraOS, xCloud, Meteor,
+Geometry Dash and Files when signed in, and a white login button in the
+top-right corner.
 
 ## Files
 
@@ -18,6 +19,8 @@ and Files when signed in, and a white login button in the top-right corner.
 - `xcloud/index.html` — self-hosted copy of the xCloud single-file build
   from `maltsoup/xCloud-single-file`; its API base points at
   `english.127broadband.net` instead of the page origin.
+- `meteor/index.html` — loader for the METEORWEB single-file game. It
+  downloads four slices from CDNs, then replaces itself with the game.
 - `vendor/supabase.js` — vendored Supabase JS 2.120.0.
 - `unkernel/` — the static unkernel build served at `/unkernel/`.
 - `.nojekyll` — tells GitHub Pages to serve the files as-is.
@@ -52,7 +55,7 @@ shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
 
 The signed-out homepage shows only “coming soon” and the login button. Once
-signed in, the unkernel, AnuraOS, xCloud, Geometry Dash and Files cards appear and
+signed in, the unkernel, AnuraOS, xCloud, Meteor, Geometry Dash and Files cards appear and
 “coming soon” disappears. The login state is shared across the origin through Supabase's
 `localStorage` session.
 
@@ -113,7 +116,8 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Files** and **Geometry Dash** (the game card always uses the layer). Other
+**Meteor**, **Files** and **Geometry Dash** (the game and Meteor cards always
+use the layer). Other
 external links, downloads, and Ctrl/Cmd/middle-click keep their normal
 browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
@@ -156,6 +160,29 @@ app's connection settings. xCloud's own virtual history keeps the browser
 on `/xcloud/` while its internal pages change. It also works inside the
 **Keep same URL** frame; the service worker adds the COEP header the
 launcher needs.
+
+## Meteor
+
+The **Meteor** card opens `/meteor/`, a small loader for the
+[METEORWEB](https://github.com/Down1oads/METEORWEB) fan port of Meteor
+Client 26.2 inside Eaglercraft 26.2. The upstream build is one 143.6 MiB
+HTML file split into four slices; the loader streams them with a progress
+bar, joins them in memory and calls `document.write`, then the game runs
+from `/meteor/` inside Malt's app layer.
+
+The slices are pinned to commit
+`afdf3964c0fce468fc3f4fbf456b7971cd26a923` and build
+`d76f813d7541`. jsDelivr refuses files over 20 MB, so it only serves the
+small final slice; the three 45 MiB slices come from the project's GitHub
+Pages, with raw GitHub as the immutable fallback. All three origins send
+`Access-Control-Allow-Origin: *`. Later loads reuse the browser's HTTP
+cache when it has retained the slices, and the first boot takes a while
+because the 143.6 MiB document still has to be parsed.
+
+Open a singleplayer world, then press **Right Shift** for Meteor's GUI.
+Features that need a desktop (Discord RPC, raw sockets, Microsoft login)
+are unavailable, as upstream documents. METEORWEB is an unofficial fan
+port, not an official Meteor or Mojang release.
 
 ## Geometry Dash
 
