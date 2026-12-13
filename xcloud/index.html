@@ -92,6 +92,10 @@
   if (!overlay || !frame || !status || !errorFrame) return;
 
   const APP_URL = '/xcloud/app.html?v=4';
+  // Experimental: serve the app through a srcdoc frame so its document URL is
+  // about:srcdoc instead of the site URL. Some school extensions only inspect
+  // http(s) frames, so this is a way to test whether the host is the trigger.
+  const SRCDOC = new URLSearchParams(location.search).get('srcdoc') === '1';
   const fakeEnabled = (() => {
     try {
       return localStorage.getItem('malt-fake-error') === '1';
@@ -144,7 +148,27 @@
     if (!loading) {
       loading = true;
       started = true;
-      frame.src = APP_URL;
+      if (SRCDOC) {
+        // No app request happens before the reveal. Fetching the bundle and
+        // assigning it to srcdoc keeps the app same-origin, so storage,
+        // microphone, camera and fullscreen delegation keep working.
+        fetch(APP_URL)
+          .then((response) => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.text();
+          })
+          .then((html) => {
+            frame.srcdoc = html;
+          })
+          .catch(() => {
+            loading = false;
+            started = false;
+            status.textContent =
+              'Couldn’t start Xcloud. Tap Ctrl twice to try again.';
+          });
+      } else {
+        frame.src = APP_URL;
+      }
     }
     try {
       document.body.tabIndex = -1;
