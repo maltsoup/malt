@@ -171,11 +171,13 @@ stack a second cover on top of it.
 The **xCloud** card opens `/xcloud/`, a small entry page. With **Fake NAME
 NOT RESOLVED** on, it shows the same `ERR_NAME_NOT_RESOLVED` page as the rest
 of the site and loads `/xcloud/app.html` into a hidden full-screen overlay
-only after double-Ctrl (or two taps on a touch screen). No xCloud request is
-made before the reveal. With the setting off, the page opens the app
-directly. Switching tabs hides the overlay; showing it again does not reload
-the app, so its page state survives. Direct visits to `xcloud/app.html`
-return to the `/xcloud/` shell.
+only after double-Ctrl (or two taps on a touch screen). It fetches the bundle
+and assigns it to the overlay frame's `srcdoc`, so the running app's document
+URL is `about:srcdoc` instead of a normal `https://malt.pepr.org/...` page.
+No xCloud request is made before the reveal. With the setting off, the page
+opens the app directly. Switching tabs hides the overlay; showing it again
+does not reload the app, so its page state survives. Direct visits to
+`xcloud/app.html` return to the `/xcloud/` shell.
 
 `xcloud/app.html` is a self-hosted copy of the single-file xCloud build from
 [maltsoup/xCloud-single-file](https://github.com/maltsoup/xCloud-single-file).
@@ -198,6 +200,13 @@ also adds the same features (and `allowfullscreen`) to the VM/session frames
 xCloud creates, so Selkies can use the microphone and fullscreen. If Chrome
 has already remembered a block for the site, reset its Microphone and Camera
 site permissions and allow them again.
+
+The `srcdoc` frame is not sandboxed, so it stays same-origin: storage,
+microphone, camera and fullscreen delegation work normally. Loading the app
+this way also keeps extensions that only inspect ordinary http(s) documents
+from treating the xCloud app itself as a proxy/filter-bypass page when it
+enters fullscreen. Add `?src=1` to the entry page to restore the old direct
+`app.html` frame for debugging.
 
 The upstream build also ships a "cloaking engine" that blocks school filter
 and monitoring endpoints (GoGuardian, Securly, ContentKeeper, and others),

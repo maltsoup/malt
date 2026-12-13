@@ -92,10 +92,11 @@
   if (!overlay || !frame || !status || !errorFrame) return;
 
   const APP_URL = '/xcloud/app.html?v=4';
-  // Experimental: serve the app through a srcdoc frame so its document URL is
-  // about:srcdoc instead of the site URL. Some school extensions only inspect
-  // http(s) frames, so this is a way to test whether the host is the trigger.
-  const SRCDOC = new URLSearchParams(location.search).get('srcdoc') === '1';
+  // Load the app into a srcdoc frame by default. Its document URL is then
+  // about:srcdoc instead of a normal http(s) page, which keeps school
+  // extensions from treating the app itself as a proxy/filter-bypass page.
+  // ?src=1 is an escape hatch that restores the old direct-src behavior.
+  const USE_SRCDOC = new URLSearchParams(location.search).get('src') !== '1';
   const fakeEnabled = (() => {
     try {
       return localStorage.getItem('malt-fake-error') === '1';
@@ -133,6 +134,30 @@
     } catch {}
   }
 
+  function startApp() {
+    if (!USE_SRCDOC) {
+      frame.src = APP_URL;
+      return;
+    }
+    // No app request happens before the reveal. Fetching the bundle and
+    // assigning it to srcdoc keeps the app same-origin, so storage,
+    // microphone, camera and fullscreen delegation keep working.
+    fetch(APP_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then((html) => {
+        frame.srcdoc = html;
+      })
+      .catch(() => {
+        loading = false;
+        started = false;
+        status.textContent =
+          'Couldn’t start Xcloud. Tap Ctrl twice to try again.';
+      });
+  }
+
   function show() {
     overlay.classList.add('visible');
     overlay.setAttribute('aria-hidden', 'false');
@@ -148,27 +173,7 @@
     if (!loading) {
       loading = true;
       started = true;
-      if (SRCDOC) {
-        // No app request happens before the reveal. Fetching the bundle and
-        // assigning it to srcdoc keeps the app same-origin, so storage,
-        // microphone, camera and fullscreen delegation keep working.
-        fetch(APP_URL)
-          .then((response) => {
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            return response.text();
-          })
-          .then((html) => {
-            frame.srcdoc = html;
-          })
-          .catch(() => {
-            loading = false;
-            started = false;
-            status.textContent =
-              'Couldn’t start Xcloud. Tap Ctrl twice to try again.';
-          });
-      } else {
-        frame.src = APP_URL;
-      }
+      startApp();
     }
     try {
       document.body.tabIndex = -1;
