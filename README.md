@@ -190,8 +190,8 @@ The build normally derives its API origin from `location.origin`. Because
 this copy is served from `malt.pepr.org`, the fallback is pinned to
 `https://english.127broadband.net`; users can still override it in the
 app's connection settings. xCloud's own virtual history keeps the browser
-on `/xcloud/app.html` while its internal pages change. It also works inside
-the **Keep same URL** frame, which loads the `/xcloud/` entry page;
+on the `/xcloud/` entry page while its internal pages change. It also works
+inside the **Keep same URL** frame, which loads the `/xcloud/` entry page;
 the service worker adds the COEP header the launcher needs.
 
 Because the app now runs inside a frame, the entry page delegates
