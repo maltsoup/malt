@@ -544,7 +544,7 @@
         // GitHub Pages cannot send COOP/COEP. Let the worker add them to the
         // launcher navigation, then reload so this page becomes isolated.
         navigator.serviceWorker
-          .register('/anura-sw.js?v=9')
+          .register('/anura-sw.js?v=10')
           .then((registration) => {
             let reloading = false;
             const reload = () => {

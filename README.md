@@ -199,6 +199,15 @@ xCloud creates, so Selkies can use the microphone and fullscreen. If Chrome
 has already remembered a block for the site, reset its Microphone and Camera
 site permissions and allow them again.
 
+The upstream build also ships a "cloaking engine" that blocks school filter
+and monitoring endpoints (GoGuardian, Securly, ContentKeeper, and others),
+hides their overlay elements, spoofs tab visibility, and intercepts timers.
+That has been replaced with a no-op shim in this copy. It is not needed for
+xCloud, and keeping it makes StudentKeeper/ContentKeeper classify the page
+as a proxy or filter-bypass tool. The shim keeps the `XcloudCloak` API that
+the app calls, but it no longer renames the tab, blocks monitoring traffic,
+or interferes with fullscreen.
+
 ## Meteor
 
 The **Meteor** card opens `/meteor/`, a small loader for the
