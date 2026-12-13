@@ -212,13 +212,17 @@
   // return to, so the app simply stays visible.
   document.addEventListener('visibilitychange', () => {
     if (!fakeEnabled) return;
-    hide();
-    if (!document.hidden) {
-      try {
-        document.body.tabIndex = -1;
-        document.body.focus({ preventScroll: true });
-      } catch {}
+    if (document.hidden) {
+      hide();
+      return;
     }
+    // Some fullscreen transitions emit visibilitychange while the page is
+    // still visible. Only hide when the tab is actually hidden, then put the
+    // keyboard back on this page so the Ctrl gesture works again.
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
+    } catch {}
   });
 
   // With the fake error setting off there is nothing to reveal: start the app
