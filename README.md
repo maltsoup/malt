@@ -254,18 +254,6 @@ This build uses `wss://wisp.freewisp.org/` as its only WISP relay. Any old
 `?relay=` overrides are gone. `?netdebug=1` shows a small transport badge and
 logs each attempt to the console.
 
-### Leaving a level
-
-Dense online levels can make the game's WASM teardown of the level objects
-take several seconds. This happens inside the game after the menu music
-starts and is not caused by saving, the Jukebox, or the audio meter. `/gd/`
-covers the gap with a short **Returning to menu…** overlay and fades it out
-when rendering resumes. The overlay does not make the teardown faster;
-skipping the destructor would leak the level's memory, so there is no safe
-shortcut. On levels that ship a low-detail variant, enabling **Low Detail
-Mode** in the level's options can reduce both the drawing load and the number
-of objects the game has to tear down.
-
 ### Jukebox and local songs
 
 Press **Tab** in the game to open the tools menu, then choose **Jukebox**.
