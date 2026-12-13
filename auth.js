@@ -35,9 +35,11 @@
   if (!openButton || !dialog || !form) return;
 
   const auth = window.maltAuth;
+  const cover = window.maltCover;
   if (!auth?.client) {
     openButton.disabled = true;
     document.documentElement.dataset.authState = 'out';
+    cover?.deny();
     return;
   }
 
@@ -84,16 +86,33 @@
         location.assign(next);
       }
     }
+    if (nextSession) {
+      cover?.clearPass();
+      cover?.allow();
+    } else if (loginRequested || cover?.hasPass()) {
+      cover?.allow();
+    } else {
+      cover?.deny();
+    }
   }
 
   async function refreshSession() {
+    // The cover hides the page until this settles. Do not leave it blank
+    // forever when Supabase is unreachable but a stored token exists.
+    let done = false;
+    const finish = (nextSession) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      setSignedIn(nextSession);
+      if (!nextSession && loginRequested) openDialog();
+    };
+    const timer = setTimeout(() => finish(null), 10000);
     try {
       const { data } = await client.auth.getSession();
-      setSignedIn(data.session);
-      if (!data.session && loginRequested) openDialog();
+      finish(data.session);
     } catch {
-      setSignedIn(null);
-      if (loginRequested) openDialog();
+      finish(null);
     }
   }
 
@@ -135,6 +154,7 @@
     openButton.disabled = true;
     try {
       await client.auth.signOut();
+      cover?.clearPass();
       const url = new URL(location.href);
       url.searchParams.delete('next');
       url.searchParams.delete('login');

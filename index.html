@@ -15,6 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <script src="/cover.js?v=1"></script>
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
     // Pick the likely state before first paint so the page does not jump once
@@ -27,7 +28,7 @@
   </script>
   <script defer src="vendor/supabase.js?v=2.120.0"></script>
   <script defer src="auth-client.js?v=1"></script>
-  <script defer src="auth.js?v=7"></script>
+  <script defer src="auth.js?v=8"></script>
 </head>
 <body>
   <main class="home">
@@ -140,7 +141,7 @@
       class="fake-frame"
       id="fake-frame"
       title="This site can’t be reached"
-      src="fake-error.html?v=1"
+      src="fake-error.html?v=4"
       aria-hidden="true"
       hidden
     ></iframe>
@@ -275,6 +276,7 @@
       let fakeEnabledState = false;
       let pageHidden = document.hidden;
       let currentTarget = '';
+      let deferredTarget = '';
 
       function keepSameUrl() {
         try {
@@ -352,6 +354,38 @@
         }
       }
 
+      function isXcloud(target) {
+        try {
+          const url = new URL(target, location.origin);
+          return (
+            url.origin === location.origin &&
+            (url.pathname === '/xcloud' || url.pathname.startsWith('/xcloud/'))
+          );
+        } catch {
+          return false;
+        }
+      }
+
+      function loadFrame(target) {
+        wrap.dataset.loading = '1';
+        frame.dataset.loaded = target;
+        frame.src = target;
+      }
+
+      function loadDeferred() {
+        if (!deferredTarget) return;
+        const target = deferredTarget;
+        deferredTarget = '';
+        loadFrame(target);
+      }
+
+      function coversApp(fake, restored) {
+        if (!fake.enabled) return false;
+        if (!restored) return true;
+        if (fake.trigger === 'reload' || fake.trigger === 'both') return true;
+        return !wasRevealed();
+      }
+
       function showFake() {
         if (fakeShown || !open || !fakeEnabled()) return;
         fakeShown = true;
@@ -392,6 +426,7 @@
         frame.inert = false;
         closeButton.inert = false;
         document.title = originalTitle;
+        if (deferredTarget) loadDeferred();
         focusApp();
       }
 
@@ -443,27 +478,39 @@
           sessionStorage.setItem(OPEN_KEY, target);
           sessionStorage.removeItem(COI_KEY);
         } catch {}
-        if (frame.dataset.loaded !== target) {
-          frame.dataset.loaded = target;
-          frame.src = target;
-        }
 
         const fake = fakePrefs();
+        const coverApp = coversApp(fake, restored);
         fakeEnabledState = fake.enabled;
+        if (coverApp && isXcloud(target)) {
+          // xCloud talks to its server and builds its whole UI as soon as its
+          // document runs. Keep it unloaded while the fake error is up, then
+          // start it only when the cover is revealed.
+          deferredTarget = target;
+          frame.dataset.loaded = '';
+          if (frame.getAttribute('src') !== 'about:blank') {
+            frame.src = 'about:blank';
+          }
+        } else {
+          deferredTarget = '';
+          if (frame.dataset.loaded !== target) {
+            loadFrame(target);
+          }
+        }
+
         if (!fake.enabled) {
           dismissFake();
-        } else if (!restored) {
+        } else if (coverApp) {
           showFake();
-        } else if (fake.trigger === 'reload' || fake.trigger === 'both') {
-          showFake();
-        } else if (!wasRevealed()) {
-          showFake();
+        } else {
+          dismissFake();
         }
       }
 
       function hide() {
         preparing = false;
         open = false;
+        deferredTarget = '';
         dismissFake();
         wrap.hidden = true;
         wrap.dataset.loading = '1';
@@ -612,6 +659,7 @@
         fakeEnabledState = enabled;
         if (!enabled) {
           dismissFake();
+          if (open) loadDeferred();
           return;
         }
         if (!wasEnabled && open) showFake();

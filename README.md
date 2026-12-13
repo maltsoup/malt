@@ -1,9 +1,10 @@
 # Malt
 
-A minimal private launcher: a flat dark background, centered “coming soon”
-text when signed out, app cards for unkernel, AnuraOS, xCloud, Meteor,
-Geometry Dash and Files when signed in, and a white login button in the
-top-right corner.
+A minimal private launcher: signed-out visitors see a fake DNS error until
+they double-tap Ctrl (or tap twice on a touch screen), then a flat dark
+background with centered “coming soon” text and a white login button.
+Signed-in visitors get app cards for unkernel, AnuraOS, xCloud, Meteor,
+Geometry Dash and Files.
 
 ## Files
 
@@ -11,7 +12,9 @@ top-right corner.
 - `styles.css` — flat dark theme.
 - `auth.js` — homepage login UI and signed-in/out state.
 - `auth-client.js` — shared Supabase client and safe `?next=` handling.
-- `gate.js` — session check for the protected entry pages.
+- `cover.js` — site-wide signed-out cover; stops the page and shows the fake
+  DNS error until Ctrl is double-tapped.
+- `gate.js` — session check for the entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
@@ -54,17 +57,25 @@ The login panel also has a **Register** button below **Log in**; clicking it
 shows that accounts are requested by adding `malths` on Discord. The
 password field has an eye button to show or hide the password.
 
-The signed-out homepage shows only “coming soon” and the login button. Once
-signed in, the unkernel, AnuraOS, xCloud, Meteor, Geometry Dash and Files cards appear and
-“coming soon” disappears. The login state is shared across the origin through Supabase's
+Once the signed-out cover is revealed, the homepage shows only “coming soon”
+and the login button. After signing in, the unkernel, AnuraOS, xCloud,
+Meteor, Geometry Dash and Files cards appear and “coming soon” disappears.
+The login state is shared across the origin through Supabase's
 `localStorage` session.
 
-`/unkernel/`, `/anura/`, `/files.html` and `/browser/` reject a direct visit
-without a stored session and redirect to `/?next=<path>&login=1`, which opens
-the login dialog and returns to the requested page after a successful login.
+Every entry page — `/`, `/unkernel/` (including its probe pages), `/anura/`,
+`/files.html`, `/browser/`, `/xcloud/`, `/meteor/` and `/gd/` — checks for a
+stored session before its own scripts run. Without one, `cover.js` appends a
+full-screen copy of the fake `ERR_NAME_NOT_RESOLVED` page and calls
+`window.stop()`, so the real page body, game bundles and downloads never
+start. Double-tap Ctrl on the cover (or tap the page twice on a touch
+device) to open `/?login=1`; the login dialog then returns to the requested
+page (`?next=<path>`) after a successful login. A page opened with a stored
+session stays hidden until `gate.js` confirms the session with Supabase.
+
 This is a client-side gate on a static GitHub Pages site: it keeps the entry
-pages out of the signed-out UI, but it cannot make the JavaScript, WASM or
-image files themselves secret.
+pages out of the signed-out UI and stops them from loading, but it cannot
+make the JavaScript, WASM or image files themselves secret.
 
 ## unkernel
 
@@ -132,9 +143,9 @@ browser's back button.
 **Settings → Fake NAME NOT RESOLVED** is off by default. When it is on,
 opening a same-origin app shows a copy of Chrome's `ERR_NAME_NOT_RESOLVED`
 page over the app (`fake-error.html`). The app keeps running underneath and
-the launcher URL does not change. Double-tap Ctrl to reveal the app; the
-same gesture is used by the standalone fake-error page this was copied
-from. Because the cover needs the full-screen layer, this setting opens
+the launcher URL does not change. Double-tap Ctrl to reveal the app (two
+quick taps on a touch screen); the same gesture is used by the standalone
+fake-error page this was copied from. Because the cover needs the full-screen layer, this setting opens
 apps over the launcher even if **Keep same URL** is off.
 
 **Show it again** chooses when the cover returns after you reveal the app:
@@ -142,8 +153,11 @@ apps over the launcher even if **Keep same URL** is off.
 app on every fresh open and when switching apps. The fake page is local
 static HTML and loads no third-party resources. Its **Reload** button reloads
 the launcher and restores the open app. This is a visual disguise, not a
-security boundary, and it only covers an app — the signed-in homepage and
-the app's own files are unchanged.
+security boundary. The toggle only adds the cover over apps for signed-in
+users; the separate signed-out site gate above always uses the same page,
+and the app's own files are unchanged. When xCloud is opened with the cover
+up, the launcher leaves its frame at `about:blank` and starts the 12.9 MB
+bundle only after double-Ctrl, instead of loading it underneath the cover.
 
 ## xCloud
 
@@ -161,7 +175,9 @@ this copy is served from `malt.pepr.org`, the fallback is pinned to
 app's connection settings. xCloud's own virtual history keeps the browser
 on `/xcloud/` while its internal pages change. It also works inside the
 **Keep same URL** frame; the service worker adds the COEP header the
-launcher needs.
+launcher needs. When the **Fake error** cover is on, the launcher does not
+request `/xcloud/` until double-Ctrl reveals the app, because the bundle
+starts building its UI as soon as its document runs.
 
 ## Meteor
 

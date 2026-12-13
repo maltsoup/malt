@@ -1,0 +1,246 @@
+(() => {
+  if (window.maltCover) return;
+
+  const PASS_KEY = 'malt-cover-pass';
+  const AUTH_KEY = /^sb-.*-auth-token(?:\.\d+)?$/;
+  const COVER_URL = '/fake-error.html?v=4';
+  const root = document.documentElement;
+  let frame = null;
+  let originalTitle = '';
+  let revealing = false;
+
+  function loginPath() {
+    return location.pathname === '/' || location.pathname === '/index.html';
+  }
+
+  function passActive() {
+    if (!loginPath()) return false;
+    try {
+      return sessionStorage.getItem(PASS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function hasToken() {
+    try {
+      return Object.keys(localStorage).some((key) => AUTH_KEY.test(key));
+    } catch {
+      return false;
+    }
+  }
+
+  function ensureStyle() {
+    if (document.getElementById('malt-cover-style')) return;
+    const style = document.createElement('style');
+    style.id = 'malt-cover-style';
+    style.textContent =
+      'html[data-malt-cover],html[data-auth-check]{background:#fff}' +
+      'html[data-malt-cover] body,html[data-auth-check] body{visibility:hidden!important}' +
+      '#malt-cover-frame{position:fixed;inset:0;width:100%;height:100%;border:0;' +
+      'z-index:2147483647;background:#fff}';
+    (document.head || root).appendChild(style);
+  }
+
+  function rememberTitle() {
+    if (!originalTitle) originalTitle = document.title;
+  }
+
+  function fallbackPage(host) {
+    const name = host || 'this site';
+    return (
+      '<!doctype html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>' + name + '</title><style>' +
+      'html,body{height:100%}body{margin:0;background:#fff;color:#202124;' +
+      'font:14px/1.5 system-ui,"Segoe UI",Arial,sans-serif;display:grid;' +
+      'place-items:center;text-align:center}h1{font-size:1.4rem;' +
+      'font-weight:400;margin:0 0 .6rem}p{margin:0;color:#5f6368}' +
+      '</style></head><body><main><h1>This site can’t be reached</h1>' +
+      '<p><strong>' + name + '</strong>’s server IP address could not be found.</p>' +
+      '<p style="margin-top:1rem;color:#80868b">ERR_NAME_NOT_RESOLVED</p>' +
+      '</main><script>let n=0,t=0,m=0,u=0;' +
+      'function r(){parent.postMessage({type:"malt-fake-reveal"},"*");}' +
+      'addEventListener("keydown",e=>{' +
+      'if(e.key==="Control"&&!e.repeat&&!e.altKey&&!e.shiftKey&&!e.metaKey){' +
+      'n+=1;clearTimeout(t);if(n>=2){n=0;r();}' +
+      'else{t=setTimeout(()=>n=0,700);}return;}n=0;clearTimeout(t);});' +
+      'addEventListener("click",e=>{if(e.target.closest&&e.target.closest("a,button"))return;' +
+      'm+=1;clearTimeout(u);if(m>=2){m=0;r();}else{u=setTimeout(()=>m=0,500);}});' +
+      '<\/script></body></html>'
+    );
+  }
+
+  function putCover(html) {
+    ensureStyle();
+    rememberTitle();
+    root.setAttribute('data-malt-cover', '');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'malt-cover-frame';
+      frame.title = 'This site can’t be reached';
+      frame.setAttribute('aria-hidden', 'false');
+      frame.setAttribute('tabindex', '0');
+      root.appendChild(frame);
+    }
+    frame.srcdoc = html;
+    try {
+      frame.addEventListener(
+        'load',
+        () => {
+          if (!frame) return;
+          try {
+            frame.focus();
+          } catch {}
+        },
+        { once: true },
+      );
+    } catch {}
+    if (location.hostname) document.title = location.hostname;
+    try {
+      if (document.body) document.body.inert = true;
+    } catch {}
+  }
+
+  function cover() {
+    if (frame) return location.hostname || '';
+    const host = location.hostname || '';
+    putCover(fallbackPage(host));
+    return host;
+  }
+
+  function loadCover(host) {
+    // The real page has the details, retry button and gestures. The fallback
+    // above is only for a failed fetch. Resolve against the document URL, not
+    // a cross-origin <base> (GD points its base at jsDelivr).
+    fetch(new URL(COVER_URL, location.href).href)
+      .then((response) => {
+        if (!response.ok) throw new Error('cover ' + response.status);
+        return response.text();
+      })
+      .then((html) => {
+        if (!frame) return;
+        if (host) html = html.split('malt.pepr.org').join(host);
+        frame.srcdoc = html;
+      })
+      .catch(() => {});
+  }
+
+  function show() {
+    const host = cover();
+    loadCover(host);
+  }
+
+  function allow() {
+    root.removeAttribute('data-malt-cover');
+    root.removeAttribute('data-auth-check');
+    if (frame) {
+      frame.remove();
+      frame = null;
+    }
+    try {
+      if (document.body) document.body.inert = false;
+    } catch {}
+    if (originalTitle) document.title = originalTitle;
+  }
+
+  function deny() {
+    if (passActive()) {
+      allow();
+      return;
+    }
+    show();
+  }
+
+  function clearPass() {
+    try {
+      sessionStorage.removeItem(PASS_KEY);
+    } catch {}
+  }
+
+  function reveal() {
+    if (revealing) return;
+    revealing = true;
+    try {
+      sessionStorage.setItem(PASS_KEY, '1');
+    } catch {}
+    const next = new URLSearchParams(location.search).get('next');
+    const url = new URL('/', location.origin);
+    if (!loginPath()) {
+      url.searchParams.set('next', location.pathname + location.search + location.hash);
+    } else if (next) {
+      url.searchParams.set('next', next);
+    }
+    url.searchParams.set('login', '1');
+    location.replace(url.href);
+  }
+
+  window.maltCover = {
+    allow,
+    deny,
+    show,
+    reveal,
+    clearPass,
+    hasPass: passActive,
+    hasToken,
+  };
+
+  ensureStyle();
+
+  window.addEventListener('message', (event) => {
+    if (!frame || event.source !== frame.contentWindow) return;
+    const type = event.data && event.data.type;
+    if (type === 'malt-fake-reveal') reveal();
+    else if (type === 'malt-fake-reload') location.reload();
+  });
+
+  // Keep the gesture working when the cover iframe has not taken focus, the
+  // same fallback the launcher uses for its app cover.
+  let ctrlTaps = 0;
+  let ctrlTimer = 0;
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!frame) return;
+      if (
+        event.key === 'Control' &&
+        !event.repeat &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey
+      ) {
+        ctrlTaps += 1;
+        clearTimeout(ctrlTimer);
+        if (ctrlTaps >= 2) {
+          ctrlTaps = 0;
+          reveal();
+        } else {
+          ctrlTimer = setTimeout(() => {
+            ctrlTaps = 0;
+          }, 700);
+        }
+        return;
+      }
+      ctrlTaps = 0;
+      clearTimeout(ctrlTimer);
+    },
+    true,
+  );
+
+  const token = hasToken();
+  const pass = passActive();
+
+  if (!token && !pass) {
+    // Stop the parser so the app's own HTML, scripts and downloads never run
+    // behind the cover. Everything that should survive is created after
+    // stop(): it also cancels a srcdoc load that was already pending, so the
+    // iframe and its fallback are attached afterwards, then filled with the
+    // real error page over fetch/srcdoc.
+    window.stop();
+    const host = cover();
+    loadCover(host);
+    return;
+  }
+
+  if (token && !pass) root.setAttribute('data-auth-check', '');
+})();

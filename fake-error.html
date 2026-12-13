@@ -678,6 +678,14 @@ a {
     document.title = label;
   }
 
+  // The site-wide gate fills this page into an about:srcdoc frame, whose
+  // origin is opaque ("null"), so a same-origin target would throw. The
+  // parent checks event.source before acting on the message.
+  function tellParent(type) {
+    const target = location.origin && location.origin !== 'null' ? location.origin : '*';
+    window.parent.postMessage({ type }, target);
+  }
+
   const errorPage = document.getElementById('main-frame-error');
   const detailsButton = document.getElementById('details-button');
 
@@ -696,9 +704,27 @@ a {
   });
   document.getElementById('reload-button').addEventListener('click', () => {
     if (window.parent !== window) {
-      window.parent.postMessage({ type: 'malt-fake-reload' }, location.origin);
+      tellParent('malt-fake-reload');
     } else {
       location.reload();
+    }
+  });
+
+  // Touch devices have no Ctrl key: two quick taps on the page background do
+  // the same reveal, so the signed-out gate cannot lock a phone out of login.
+  let pageTaps = 0;
+  let pageTapTimer = 0;
+  document.addEventListener('click', (event) => {
+    if (event.target.closest?.('a,button')) return;
+    pageTaps += 1;
+    clearTimeout(pageTapTimer);
+    if (pageTaps >= 2) {
+      pageTaps = 0;
+      if (window.parent !== window) tellParent('malt-fake-reveal');
+    } else {
+      pageTapTimer = setTimeout(() => {
+        pageTaps = 0;
+      }, 500);
     }
   });
 
@@ -714,10 +740,7 @@ a {
       if (ctrlTaps >= 2) {
         ctrlTaps = 0;
         if (window.parent !== window) {
-          window.parent.postMessage(
-            { type: 'malt-fake-reveal' },
-            location.origin,
-          );
+          tellParent('malt-fake-reveal');
         }
       } else {
         ctrlTapTimer = setTimeout(() => {
