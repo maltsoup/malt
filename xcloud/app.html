@@ -75,6 +75,23 @@
           },
         });
       }
+      // Some UI code assigns iframe.allow directly instead of using
+      // setAttribute, which would overwrite the added features right after
+      // src is set. Merge on that path too.
+      const allowDescriptor = Object.getOwnPropertyDescriptor(
+        HTMLIFrameElement.prototype,
+        'allow',
+      );
+      if (allowDescriptor?.set) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'allow', {
+          configurable: true,
+          enumerable: allowDescriptor.enumerable,
+          get: allowDescriptor.get,
+          set(value) {
+            return allowDescriptor.set.call(this, merge(value));
+          },
+        });
+      }
     })();
   </script>
   <script defer src="/vendor/supabase.js?v=2.120.0"></script>
