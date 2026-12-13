@@ -254,6 +254,44 @@ This build uses `wss://wisp.freewisp.org/` as its only WISP relay. Any old
 `?relay=` overrides are gone. `?netdebug=1` shows a small transport badge and
 logs each attempt to the console.
 
+### Jukebox and local songs
+
+Press **Tab** in the game to open the tools menu, then choose **Jukebox**.
+The Jukebox is a small standalone tool, not a mod loader: it keeps an MP3
+library in this browser and serves those bytes when the game asks for a
+Newgrounds song. Files never leave the browser, and no account body is
+involved.
+
+- Add songs with an MP3 file, an MP3 URL, or a Newgrounds ID. **Check &
+  download** uses the same field-10 / RobTop mirror / Newgrounds chain as the
+  game, through the encrypted transport.
+- Level song IDs appear in the list when an online level page loads. The level
+  response embeds its `SongInfoObject`, so the Jukebox also captures IDs for
+  levels that never call `getGJSongInfo`.
+- Open the Jukebox for a listed song ID to see its **NONGs** from the same
+  Song File Hub and Auto Nong indexes used by the fleym.nongd Jukebox mod
+  (`FlafyDev/auto-nong-indexes` v2). Search by song or artist, then press
+  **Download & use** on a hosted entry. The level's normal download action
+  then receives those stored bytes; its name and artist are shown on the level
+  page. YouTube-only entries are listed but cannot be downloaded, matching the
+  mod.
+- The indexes are fetched directly in a hidden same-origin frame, not through
+  the game's CORS relays. They are cached in IndexedDB database
+  `gdjukebox_indexes` for 24 hours; **Refresh** downloads both lists again.
+- Select a library song, then press **Use** on an ID to replace it.
+  **Use for every song** replaces every Newgrounds download instead.
+- Replacement also applies to a song the game has already cached:
+  `<id>.mp3` files in the virtual filesystem are overwritten in place, and
+  the decoded audio buffer is refreshed. Removing a mapping deletes the
+  cached replacement so the original song can be downloaded again.
+- The library uses IndexedDB database `gdmods` (stores `songs` and `blobs`);
+  settings live in `localStorage.gd.jukebox.v1`, with the old
+  `gdmods.settings.v1` value migrated on first use. Recent level IDs use
+  `localStorage.gd.jukebox.recent.v1`. **Clear songs** in the tools menu
+  removes all downloaded songs.
+- While the Jukebox is open, game keyboard input is paused; Tab cycles
+  controls inside the panel and Escape closes it.
+
 ## AnuraOS
 
 The AnuraOS entry point at <https://malt.pepr.org/anura/> is a static build of

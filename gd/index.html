@@ -270,17 +270,35 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     } catch (e) { return null; }
   }
 
+  var songInfoCache = window.__gdSongInfoCache = Object.create(null);
+
+  function decodeSongField(value) {
+    if (value == null) return '';
+    try { return decodeURIComponent(value); }
+    catch (e) { return String(value); }
+  }
+
   function rememberSongSource(text) {
     try {
       var parts = String(text).split('~|~');
       var fields = Object.create(null);
       for (var i = 0; i + 1 < parts.length; i += 2) fields[parts[i]] = parts[i + 1];
       var id = fields['1'];
+      if (!id || !/^\d{1,12}$/.test(id)) return;
+      var info = songInfoCache[id] || (songInfoCache[id] = { id: id });
+      if (fields['2']) info.name = decodeSongField(fields['2']);
+      if (fields['4']) info.artist = decodeSongField(fields['4']);
       var source = fields['10'];
-      if (!id || !source) return;
-      source = decodeURIComponent(source);
-      if (!/^https?:\/\//i.test(source)) return;
-      songSources[id] = source;
+      if (source) {
+        source = decodeSongField(source);
+        if (/^https?:\/\//i.test(source)) {
+          info.source = source;
+          songSources[id] = source;
+        }
+      }
+      if (typeof window.__gdSongSeen === 'function') {
+        try { window.__gdSongSeen(info); } catch (e) {}
+      }
     } catch (e) {}
   }
 
@@ -333,6 +351,31 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     return songLookups[id];
   }
 
+  function songIdArg(id) {
+    id = String(id == null ? '' : id).trim();
+    return /^\d{1,12}$/.test(id) ? id : null;
+  }
+
+  window.__gdSongInfo = function (id) {
+    id = songIdArg(id);
+    if (!id) return Promise.reject(new Error('Enter a numeric song ID.'));
+    if (songSources[id] || songInfoCache[id]) {
+      return Promise.resolve(songInfoCache[id] || { id: id, source: songSources[id] });
+    }
+    return lookupSongSource(id).then(function () {
+      return songInfoCache[id] || { id: id, source: songSources[id] || null };
+    });
+  };
+
+  window.__gdDownloadSong = function (id) {
+    id = songIdArg(id);
+    if (!id) return Promise.reject(new Error('Enter a numeric song ID.'));
+    var target = 'https://www.newgrounds.com/audio/download/' + id;
+    return lookupSongSource(id).then(function () {
+      return trySongCandidates(songCandidates(id, target), 0, { method: 'GET' });
+    });
+  };
+
   function plainOptions(options) {
     if (!options || typeof Request === 'undefined' || !(options instanceof Request)) return options;
     return { method: options.method, headers: options.headers, signal: options.signal };
@@ -365,11 +408,75 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
     });
   }
 
+  /* A level download embeds its song info between ## markers:
+     ...##1~|~354826~|~2~|~Song~|~4~|~Artist~|~...##...
+     The level page does not call getGJSongInfo for that song, so capture and
+     rewrite the embedded copy too. This is also where the Jukebox learns the
+     online level's song ID for its NONG list. */
+  function eachEmbeddedSongInfo(text, callback) {
+    var value = String(text);
+    var cursor = 0;
+    while (cursor < value.length) {
+      var start = value.indexOf('1~|~', cursor);
+      if (start < 0) break;
+      var next = value.indexOf('##', start + 4);
+      var end = next < 0 ? value.length : next;
+      var segment = value.slice(start, end);
+      if (/^1~\|~\d{1,12}~\|~2~\|~/.test(segment)) callback(segment, start, end);
+      cursor = end > start ? end : start + 4;
+    }
+  }
+
+  function rewriteEmbeddedSongInfo(text) {
+    if (typeof window.__gdJukeboxRewriteSongInfo !== 'function' || text.indexOf('1~|~') < 0) return null;
+    var out = '';
+    var cursor = 0;
+    var changed = false;
+    eachEmbeddedSongInfo(text, function (segment, start, end) {
+      var replacement = null;
+      try { replacement = window.__gdJukeboxRewriteSongInfo(segment); } catch (e) {}
+      if (!replacement || replacement === segment) return;
+      out += text.slice(cursor, start) + replacement;
+      cursor = end;
+      changed = true;
+    });
+    if (!changed) return null;
+    return out + text.slice(cursor);
+  }
+
   function withSongInfo(target, response) {
-    if (!/\/database\/getGJSongInfo\.php(?:\?|$)/i.test(target) || !response || !response.ok) return Promise.resolve(response);
+    var songInfo = /\/database\/getGJSongInfo\.php(?:\?|$)/i.test(target);
+    var levelPage = /\/database\/downloadGJLevel22\.php(?:\?|$)/i.test(target);
+    if ((!songInfo && !levelPage) || !response || !response.ok) return Promise.resolve(response);
     return response.clone().text().then(function (text) {
-      rememberSongSource(text);
-      return response;
+      if (songInfo) {
+        rememberSongSource(text);
+      } else {
+        eachEmbeddedSongInfo(text, function (segment) { rememberSongSource(segment); });
+      }
+      var rewritten = text;
+      try {
+        if (songInfo) {
+          if (typeof window.__gdJukeboxRewriteSongInfo === 'function') {
+            var value = window.__gdJukeboxRewriteSongInfo(text);
+            if (value) rewritten = value;
+          }
+        } else {
+          var levelValue = rewriteEmbeddedSongInfo(text);
+          if (levelValue) rewritten = levelValue;
+        }
+      } catch (e) {}
+      if (rewritten === text) return response;
+      /* Show the active NONG's name and artist in the level page, like the
+         Jukebox mod's getSongInfoObject override. The body is plain text. */
+      var headers = new Headers(response.headers);
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+      return new Response(rewritten, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: headers
+      });
     }, function () { return response; });
   }
 
@@ -825,6 +932,20 @@ ensureTimer();
       stopKeyEvent(event);
       return;
     }
+    if (window.__gdJukeboxOpen) {
+      var jukebox = document.getElementById('gdJukebox');
+      var inside = jukebox && event.target && jukebox.contains(event.target);
+      if (inside && typeof window.__gdJukeboxKey === 'function' && window.__gdJukeboxKey(event)) {
+        stopKeyEvent(event);
+      } else if (inside) {
+        /* Let the field or button keep its normal typing/activation default,
+           but keep the key away from the game input queue. */
+        event.stopImmediatePropagation();
+      } else {
+        stopKeyEvent(event);
+      }
+      return;
+    }
     if (menuOpen) {
       stopKeyEvent(event);
       if (event.repeat) return;
@@ -854,7 +975,19 @@ ensureTimer();
     if (event.code) activeKeys[event.code] = { key: event.key, code: event.code };
   }
   function keyup(event) {
-    if (menuOpen || blockedUntilUp[event.code]) {
+    if (blockedUntilUp[event.code]) {
+      stopKeyEvent(event);
+      delete blockedUntilUp[event.code];
+      return;
+    }
+    if (window.__gdJukeboxOpen) {
+      var jukebox = document.getElementById('gdJukebox');
+      var inside = jukebox && event.target && jukebox.contains(event.target);
+      if (inside) event.stopImmediatePropagation();
+      else stopKeyEvent(event);
+      return;
+    }
+    if (menuOpen) {
       stopKeyEvent(event);
       delete blockedUntilUp[event.code];
       return;
@@ -970,6 +1103,228 @@ ensureTimer();
       alert('Could not clear downloaded songs.');
     } finally { setBusy(false); }
   }
+  function cachedSongPaths(id) {
+    var filename = String(id) + '.mp3';
+    var wanted = filename.toLowerCase();
+    var fs = window.Module && Module.FS;
+    var paths = [];
+    if (!fs || !fs.readdir || !fs.stat) return paths;
+    function add(path) {
+      if (paths.indexOf(path) >= 0) return;
+      try {
+        var stat = fs.lstat ? fs.lstat(path) : fs.stat(path);
+        if (fs.isFile(stat.mode)) paths.push(path);
+      } catch (error) {}
+    }
+    function scan(directory, depth) {
+      var names;
+      try { names = fs.readdir(directory); }
+      catch (error) { return; }
+      for (var i = 0; i < names.length; ++i) {
+        var name = names[i];
+        if (name === '.' || name === '..') continue;
+        var path = directory === '/' ? '/' + name : directory + '/' + name;
+        var stat;
+        try { stat = fs.lstat ? fs.lstat(path) : fs.stat(path); }
+        catch (error) { continue; }
+        if (fs.isDir(stat.mode)) {
+          if (depth < 3) scan(path, depth + 1);
+        } else if (String(name).toLowerCase() === wanted) {
+          add(path);
+        }
+      }
+    }
+    add('/AppData/' + filename);
+    scan('/AppData', 0);
+    scan('/Resources', 0);
+    return paths;
+  }
+  function cachedSongIds() {
+    var fs = window.Module && Module.FS;
+    var ids = Object.create(null);
+    if (!fs || !fs.readdir || !fs.stat) return [];
+    function scan(directory, depth) {
+      var names;
+      try { names = fs.readdir(directory); }
+      catch (error) { return; }
+      for (var i = 0; i < names.length; ++i) {
+        var name = names[i];
+        if (name === '.' || name === '..') continue;
+        var path = directory === '/' ? '/' + name : directory + '/' + name;
+        var stat;
+        try { stat = fs.lstat ? fs.lstat(path) : fs.stat(path); }
+        catch (error) { continue; }
+        if (fs.isDir(stat.mode)) {
+          if (depth < 3) scan(path, depth + 1);
+          continue;
+        }
+        var match = /^(\d{1,12})\.mp3$/i.exec(String(name));
+        if (match) ids[match[1]] = true;
+      }
+    }
+    scan('/AppData', 0);
+    scan('/Resources', 0);
+    return Object.keys(ids);
+  }
+  function setCachedSongRecords(id, bytes) {
+    var filename = String(id) + '.mp3';
+    return openDatabase('gdwasm_saves').then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx;
+        try {
+          tx = db.transaction('files', 'readwrite');
+          var store = tx.objectStore('files');
+          var keysRequest = store.getAllKeys();
+          var changed = 0;
+          keysRequest.onsuccess = function () {
+            var keys = keysRequest.result || [];
+            for (var i = 0; i < keys.length; ++i) {
+              if (songRecordName(keys[i], 'gdwasm_saves') !== filename.toLowerCase()) continue;
+              store.put(bytes, keys[i]);
+              changed++;
+            }
+            if (!changed) store.put(bytes, 'AppData/' + filename);
+          };
+          keysRequest.onerror = function () {
+            reject(keysRequest.error || new Error('Could not update the downloaded song.'));
+          };
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = function () {
+            reject(tx.error || new Error('Could not update the downloaded song.'));
+          };
+        } catch (error) {
+          if (tx) try { tx.abort(); } catch (ignored) {}
+          reject(error);
+        }
+      }).then(function (value) {
+        db.close();
+        return value;
+      }, function (error) {
+        db.close();
+        throw error;
+      });
+    });
+  }
+  function deleteCachedSongRecords(id) {
+    var filename = String(id) + '.mp3';
+    return Promise.all(['gdwasm_saves', 'gdwasm_backup'].map(function (database) {
+      return openDatabase(database).then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx;
+          try {
+            tx = db.transaction('files', 'readwrite');
+            var store = tx.objectStore('files');
+            var keysRequest = store.getAllKeys();
+            keysRequest.onsuccess = function () {
+              var keys = keysRequest.result || [];
+              for (var i = 0; i < keys.length; ++i) {
+                if (songRecordName(keys[i], database) === filename.toLowerCase())
+                  store.delete(keys[i]);
+              }
+            };
+            keysRequest.onerror = function () {
+              reject(keysRequest.error || new Error('Could not remove the downloaded song.'));
+            };
+            tx.oncomplete = resolve;
+            tx.onerror = tx.onabort = function () {
+              reject(tx.error || new Error('Could not remove the downloaded song.'));
+            };
+          } catch (error) {
+            if (tx) try { tx.abort(); } catch (ignored) {}
+            reject(error);
+          }
+        }).then(function (value) {
+          db.close();
+          return value;
+        }, function (error) {
+          db.close();
+          throw error;
+        });
+      });
+    })).catch(function () {});
+  }
+  function refreshDecodedSong(id, bytes) {
+    var audio = window.Module && Module.__gdAudio;
+    if (!audio || !audio.sounds || typeof audio.ensure !== 'function') return;
+    var context;
+    try { context = audio.ensure(); }
+    catch (error) { return; }
+    if (!context || typeof context.decodeAudioData !== 'function') return;
+    var filename = String(id) + '.mp3';
+    Object.keys(audio.sounds).forEach(function (key) {
+      var sound = audio.sounds[key];
+      if (!sound) return;
+      var path = String(sound.path || '').replace(/\\/g, '/');
+      var base = path.split('/').pop().toLowerCase();
+      var name = String(sound.name == null ? '' : sound.name).replace(/\\/g, '/');
+      var named = name.split('/').pop().toLowerCase();
+      if (base !== filename && named !== filename) return;
+      var copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      context.decodeAudioData(copy.buffer).then(function (buffer) {
+        sound.buf = buffer;
+        sound.len = Math.round(buffer.duration * 1000);
+        sound.state = 1;
+        delete sound.__env;
+      }, function () {});
+    });
+  }
+  window.__gdSetCachedSongBytes = function (id, bytes) {
+    var songId = String(id == null ? '' : id).trim();
+    if (!/^\d{1,12}$/.test(songId))
+      return Promise.reject(new Error('Enter a numeric song ID.'));
+    var data;
+    try { data = asBytes(bytes); }
+    catch (error) { return Promise.reject(error); }
+    var paths = cachedSongPaths(songId);
+    var fs = window.Module && Module.FS;
+    if (!paths.length || !fs || !fs.writeFile)
+      return Promise.resolve(0);
+    for (var i = 0; i < paths.length; ++i) {
+      try { fs.writeFile(paths[i], data); }
+      catch (error) {}
+    }
+    refreshDecodedSong(songId, data);
+    return setCachedSongRecords(songId, data).then(function () {
+      return paths.length;
+    }, function () {
+      return paths.length;
+    });
+  };
+  window.__gdDeleteCachedSong = function (id) {
+    var songId = String(id == null ? '' : id).trim();
+    if (!/^\d{1,12}$/.test(songId)) return Promise.resolve(0);
+    if (window.__gdInstallSongDeleteHook) window.__gdInstallSongDeleteHook();
+    var paths = cachedSongPaths(songId);
+    var fs = window.Module && Module.FS;
+    for (var i = 0; i < paths.length; ++i) {
+      try { fs.unlink(paths[i]); }
+      catch (error) {}
+    }
+    return deleteCachedSongRecords(songId).then(function () {
+      return paths.length;
+    });
+  };
+  window.__gdSetAllCachedSongBytes = function (bytes) {
+    var data;
+    try { data = asBytes(bytes); }
+    catch (error) { return Promise.reject(error); }
+    var ids = cachedSongIds();
+    return Promise.all(ids.map(function (id) {
+      return window.__gdSetCachedSongBytes(id, data);
+    })).then(function () {
+      return ids.length;
+    });
+  };
+  window.__gdDeleteAllCachedSongs = function () {
+    var ids = cachedSongIds();
+    return Promise.all(ids.map(function (id) {
+      return window.__gdDeleteCachedSong(id);
+    })).then(function () {
+      return ids.length;
+    });
+  };
+  window.__gdCachedSongIds = cachedSongIds;
   function currentResolution() {
     var params = new URLSearchParams(location.search);
     var resolution = params.get('res');
@@ -1349,6 +1704,7 @@ ensureTimer();
     var activeResolution = currentResolution();
     var antialiasingEnabled = currentAntialiasing();
     menu.innerHTML = '<div class="gdMenuButtons">' +
+      '<button type="button" data-action="jukebox">Jukebox</button>' +
       '<button type="button" data-action="export">Export progress</button>' +
       '<button type="button" data-action="import">Import progress</button>' +
       '<button type="button" data-action="reset">Reset progress</button>' +
@@ -1379,7 +1735,11 @@ ensureTimer();
       var button = event.target.closest('button[data-action]');
       if (!button || busy) return;
       var action = button.getAttribute('data-action');
-      if (action === 'export') {
+      if (action === 'jukebox') {
+        setMenuOpen(false);
+        if (window.__gdJukebox) window.__gdJukebox.open();
+        else setStatus('Jukebox is unavailable.', true);
+      } else if (action === 'export') {
         setBusy(true);
         exportProgress().then(function () { setStatus('Exported.'); })
           .catch(function () { setStatus('Could not export progress.', true); })
@@ -3624,7 +3984,7 @@ tip.style.cursor='pointer';
 tip.style.userSelect='none';
 load.appendChild(tip);
 var tips=[
-{text:'Press Tab to open the tools menu (export, import, clear cache).',weight:2},
+{text:'Press Tab for tools, including the Jukebox for custom level songs.',weight:2},
 {text:'Lagging? Add ?res=low at the end of the URL.'},
 {text:'The downloaded version works offline after the first load.'},
 {text:"The game saves your progress automatically, so you don't have to."},
@@ -3824,6 +4184,8 @@ var notice=document.getElementById('errOverlay');
 if(notice&&notice.contains(e.target))return;
 var menu=document.getElementById('gdUtilityMenu');
 if(menu&&menu.contains(e.target))return;
+var jukebox=document.getElementById('gdJukebox');
+if(jukebox&&!jukebox.hidden&&jukebox.contains(e.target))return;
 document.removeEventListener('pointerdown',firstPointerDown,true);
 var audio=window.Module&&window.Module.gdAudioContext;
 if(audio&&audio.state==='suspended')audio.resume();
@@ -4084,4 +4446,5 @@ document.addEventListener('pointerdown',firstPointerDown,true);
     } catch (e) {}
   });
 })();</script>
-</script></body></html>
+</script>
+<script>document.write('<script src="' + location.origin + '/gd/jukebox.js?v=2"><\/script>');</script></body></html>
