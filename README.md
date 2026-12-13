@@ -141,23 +141,26 @@ browser's back button.
 ## Fake error cover
 
 **Settings → Fake NAME NOT RESOLVED** is off by default. When it is on,
-opening a same-origin app shows a copy of Chrome's `ERR_NAME_NOT_RESOLVED`
-page over the app (`fake-error.html`). The app keeps running underneath and
-the launcher URL does not change. Double-tap Ctrl to reveal the app (two
-quick taps on a touch screen); the same gesture is used by the standalone
-fake-error page this was copied from. Because the cover needs the full-screen layer, this setting opens
-apps over the launcher even if **Keep same URL** is off.
+every full page load by a signed-in visitor is covered as a whole — the
+launcher's main menu included — with a copy of Chrome's
+`ERR_NAME_NOT_RESOLVED` page (`fake-error.html`). Opening a same-origin app
+also shows the cover over the app. The page or app keeps running underneath
+and the URL does not change. Double-tap Ctrl to reveal it (two quick taps on
+a touch screen); the page cover disappears in place, while the app cover
+reveals the app. The same gesture is used by the standalone fake-error page
+this was copied from. Because the app cover needs the full-screen layer, this
+setting opens apps over the launcher even if **Keep same URL** is off.
 
-**Show it again** chooses when the cover returns after you reveal the app:
-**On tab change**, **On reload**, or **Both**. The cover starts over the
-app on every fresh open and when switching apps. The fake page is local
-static HTML and loads no third-party resources. Its **Reload** button reloads
-the launcher and restores the open app. This is a visual disguise, not a
-security boundary. The toggle only adds the cover over apps for signed-in
-users; the separate signed-out site gate above always uses the same page,
-and the app's own files are unchanged. When xCloud is opened with the cover
-up, the launcher leaves its frame at `about:blank` and starts the 12.9 MB
-bundle only after double-Ctrl, instead of loading it underneath the cover.
+**Show it again** chooses when the app cover returns after you reveal the
+app: **On tab change**, **On reload**, or **Both**. The app cover starts on
+every fresh open and when switching apps; full page loads are always covered
+while the setting is on. The fake page is local static HTML and loads no
+third-party resources. Its **Reload** button reloads the page (and restores
+the open app). This is a visual disguise, not a security boundary. The
+separate signed-out site gate above always uses the same page, and the app's
+own files are unchanged. When xCloud is opened with the cover up, the
+launcher leaves its frame at `about:blank` and starts the 12.9 MB bundle only
+after double-Ctrl, instead of loading it underneath the cover.
 
 ## xCloud
 

@@ -3,11 +3,15 @@
 
   const PASS_KEY = 'malt-cover-pass';
   const AUTH_KEY = /^sb-.*-auth-token(?:\.\d+)?$/;
+  const FAKE_KEY = 'malt-fake-error';
+  const FAKE_REVEALED_KEY = 'malt-fake-revealed';
   const COVER_URL = '/fake-error.html?v=4';
   const root = document.documentElement;
   let frame = null;
   let originalTitle = '';
   let revealing = false;
+  let disguise = false;
+  let pageRevealed = false;
 
   function loginPath() {
     return location.pathname === '/' || location.pathname === '/index.html';
@@ -28,6 +32,22 @@
     } catch {
       return false;
     }
+  }
+
+  // Settings → Fake NAME NOT RESOLVED. It is stored by the launcher; reading
+  // it here lets the disguise cover whole-page loads, not just app frames.
+  function fakeEnabled() {
+    try {
+      return localStorage.getItem(FAKE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function markFakeRevealed() {
+    try {
+      sessionStorage.setItem(FAKE_REVEALED_KEY, '1');
+    } catch {}
   }
 
   function ensureStyle() {
@@ -71,7 +91,7 @@
     );
   }
 
-  function putCover(html) {
+  function putCover(html, setTitle = true) {
     ensureStyle();
     rememberTitle();
     root.setAttribute('data-malt-cover', '');
@@ -96,10 +116,26 @@
         { once: true },
       );
     } catch {}
-    if (location.hostname) document.title = location.hostname;
+    if (setTitle && location.hostname) document.title = location.hostname;
     try {
       if (document.body) document.body.inert = true;
     } catch {}
+  }
+
+  // In disguise mode the parser keeps running, so a page whose <title> comes
+  // after cover.js (GD) would overwrite the fake hostname. Save the real title
+  // after parsing, then replace it; allow() puts it back on reveal.
+  function setDisguiseTitleSoon() {
+    const apply = () => {
+      if (!frame || !disguise) return;
+      rememberTitle();
+      if (location.hostname) document.title = location.hostname;
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', apply, { once: true });
+    } else {
+      apply();
+    }
   }
 
   function cover() {
@@ -128,10 +164,28 @@
 
   function show() {
     const host = cover();
+    if (location.hostname) {
+      rememberTitle();
+      document.title = location.hostname;
+    }
     loadCover(host);
   }
 
+  // Signed-in visitor with the setting on: cover the whole document on every
+  // load. The page keeps loading behind it (gate.js/auth.js keep the cover up
+  // through allow()), and the reveal gesture just removes the overlay.
+  function startDisguise() {
+    disguise = true;
+    const host = location.hostname || '';
+    putCover(fallbackPage(host), false);
+    loadCover(host);
+    setDisguiseTitleSoon();
+  }
+
   function allow() {
+    // A session check must not remove the disguise before the user reveals
+    // it. Only the reveal gesture, or a failed session (deny), ends it.
+    if (disguise) return;
     root.removeAttribute('data-malt-cover');
     root.removeAttribute('data-auth-check');
     if (frame) {
@@ -149,6 +203,9 @@
       allow();
       return;
     }
+    // No valid session: this is now the signed-out login gate, not the
+    // in-place disguise, so reveal should go to the login page.
+    disguise = false;
     show();
   }
 
@@ -160,6 +217,16 @@
 
   function reveal() {
     if (revealing) return;
+    if (disguise) {
+      disguise = false;
+      pageRevealed = true;
+      markFakeRevealed();
+      allow();
+      try {
+        window.dispatchEvent(new CustomEvent('malt-fake-page-revealed'));
+      } catch {}
+      return;
+    }
     revealing = true;
     try {
       sessionStorage.setItem(PASS_KEY, '1');
@@ -183,6 +250,8 @@
     clearPass,
     hasPass: passActive,
     hasToken,
+    isDisguise: () => disguise,
+    pageRevealed: () => pageRevealed,
   };
 
   ensureStyle();
@@ -242,5 +311,12 @@
     return;
   }
 
-  if (token && !pass) root.setAttribute('data-auth-check', '');
+  if (token && !pass) {
+    root.setAttribute('data-auth-check', '');
+    // Only a top-level page gets the whole-page disguise. Apps opened in the
+    // launcher's full-screen iframe already have the launcher's cover; a
+    // second one inside the frame would need another reveal and show through
+    // after the outer cover is dismissed.
+    if (fakeEnabled() && window.top === window) startDisguise();
+  }
 })();

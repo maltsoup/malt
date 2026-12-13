@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <script src="/cover.js?v=1"></script>
+  <script src="/cover.js?v=2"></script>
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
     // Pick the likely state before first paint so the page does not jump once
@@ -381,6 +381,9 @@
 
       function coversApp(fake, restored) {
         if (!fake.enabled) return false;
+        // The whole-page cover was already revealed before the launcher
+        // restored the app; do not cover it a second time.
+        if (restored && window.maltCover?.pageRevealed?.()) return false;
         if (!restored) return true;
         if (fake.trigger === 'reload' || fake.trigger === 'both') return true;
         return !wasRevealed();
@@ -388,6 +391,9 @@
 
       function showFake() {
         if (fakeShown || !open || !fakeEnabled()) return;
+        // The site-wide disguise already covers the launcher; one cover is
+        // enough, and its reveal loads any deferred app.
+        if (window.maltCover?.isDisguise?.()) return;
         fakeShown = true;
         clearRevealed();
         fakeFrame.hidden = false;
@@ -501,7 +507,7 @@
         if (!fake.enabled) {
           dismissFake();
         } else if (coverApp) {
-          showFake();
+          if (!window.maltCover?.isDisguise?.()) showFake();
         } else {
           dismissFake();
         }
@@ -643,6 +649,17 @@
           revealFake();
         } else if (type === 'malt-fake-reload') {
           location.reload();
+        }
+      });
+
+      // The site-wide disguise was revealed before the launcher finished
+      // restoring an app: start any deferred frame now.
+      window.addEventListener('malt-fake-page-revealed', () => {
+        if (fakeShown) {
+          revealFake();
+        } else if (deferredTarget) {
+          loadDeferred();
+          focusApp();
         }
       });
 
