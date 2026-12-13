@@ -19,8 +19,10 @@ Geometry Dash and Files.
 - `files.js` — storage UI and presigned upload/download handling.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
   original base href loads the game assets from jsDelivr.
-- `xcloud/index.html` — self-hosted copy of the xCloud single-file build
-  from `maltsoup/xCloud-single-file`; its API base points at
+- `xcloud/index.html` — fake-error entry page for xCloud. It shows the
+  local error page and loads the app into a hidden overlay after double-Ctrl.
+- `xcloud/app.html` — self-hosted copy of the xCloud single-file build from
+  `maltsoup/xCloud-single-file`; its API base points at
   `english.127broadband.net` instead of the page origin.
 - `meteor/index.html` — loader for the METEORWEB single-file game. It
   downloads four slices from CDNs, then replaces itself with the game.
@@ -143,44 +145,52 @@ browser's back button.
 **Settings → Fake NAME NOT RESOLVED** is off by default. When it is on,
 every full page load by a signed-in visitor is covered as a whole — the
 launcher's main menu included — with a copy of Chrome's
-`ERR_NAME_NOT_RESOLVED` page (`fake-error.html`). Opening a same-origin app
-also shows the cover over the app. The page or app keeps running underneath
-and the URL does not change. Double-tap Ctrl to reveal it (two quick taps on
-a touch screen); the page cover disappears in place, while the app cover
-reveals the app. The same gesture is used by the standalone fake-error page
-this was copied from. Because the app cover needs the full-screen layer, this
-setting opens apps over the launcher even if **Keep same URL** is off.
+`ERR_NAME_NOT_RESOLVED` page (`fake-error.html`). The page keeps running
+underneath the cover. Double-tap Ctrl to reveal it (two quick taps on a
+touch screen); the cover disappears in place. The same gesture is used by
+the standalone fake-error page this was copied from.
 
-**Show it again** chooses when the app cover returns after you reveal the
-app: **On tab change**, **On reload**, or **Both**. The app cover starts on
-every fresh open and when switching apps; full page loads are always covered
-while the setting is on. The fake page is local static HTML and loads no
-third-party resources. Its **Reload** button reloads the page (and restores
-the open app). This is a visual disguise, not a security boundary. The
-separate signed-out site gate above always uses the same page, and the app's
-own files are unchanged. When xCloud is opened with the cover up, the
-launcher leaves its frame at `about:blank` and starts the 12.9 MB bundle only
-after double-Ctrl, instead of loading it underneath the cover.
+With **Keep same URL** on, opening a same-origin app keeps the launcher
+loaded, shows the app cover over it, and leaves the URL unchanged. With
+**Keep same URL** off, the link navigates normally and the destination page
+shows its own full-page cover; the URL changes as usual.
+
+**Show it again** chooses when the launcher's app cover returns after you
+reveal it: **On tab change**, **On reload**, or **Both**. The app cover
+starts on every fresh open and when switching apps; with **Keep same URL**
+off, every full page load is covered instead. The fake page is local static
+HTML and loads no third-party resources. Its **Reload** button reloads the
+page (and restores the open app when the launcher is in use). This is a
+visual disguise, not a security boundary. The separate signed-out site gate
+above always uses the same page, and the app's own files are unchanged.
+xCloud has its own copy of this shell at `/xcloud/`, so the launcher does not
+stack a second cover on top of it.
 
 ## xCloud
 
-The **xCloud** card opens `/xcloud/`, a self-hosted copy of the single-file
-xCloud build from
+The **xCloud** card opens `/xcloud/`, a small entry page. With **Fake NAME
+NOT RESOLVED** on, it shows the same `ERR_NAME_NOT_RESOLVED` page as the rest
+of the site and loads `/xcloud/app.html` into a hidden full-screen overlay
+only after double-Ctrl (or two taps on a touch screen). No xCloud request is
+made before the reveal. With the setting off, the page opens the app
+directly. Switching tabs hides the overlay; showing it again does not reload
+the app, so its page state survives. Direct visits to `xcloud/app.html`
+return to the `/xcloud/` shell.
+
+`xcloud/app.html` is a self-hosted copy of the single-file xCloud build from
 [maltsoup/xCloud-single-file](https://github.com/maltsoup/xCloud-single-file).
 jsDelivr serves HTML files as plain text, so linking to its `index.html`
-shows the source instead of running the app. The copy in this repo is served
-by GitHub Pages with a normal `text/html` content type. The bundle embeds
-its pages, styles and scripts, so only the API calls leave the page.
+would show the source instead of running the app. The copy in this repo is
+served by GitHub Pages with a normal `text/html` content type. The bundle
+embeds its pages, styles and scripts, so only the API calls leave the page.
 
 The build normally derives its API origin from `location.origin`. Because
 this copy is served from `malt.pepr.org`, the fallback is pinned to
 `https://english.127broadband.net`; users can still override it in the
 app's connection settings. xCloud's own virtual history keeps the browser
-on `/xcloud/` while its internal pages change. It also works inside the
-**Keep same URL** frame; the service worker adds the COEP header the
-launcher needs. When the **Fake error** cover is on, the launcher does not
-request `/xcloud/` until double-Ctrl reveals the app, because the bundle
-starts building its UI as soon as its document runs.
+on `/xcloud/app.html` while its internal pages change. It also works inside
+the **Keep same URL** frame, which loads the `/xcloud/` entry page;
+the service worker adds the COEP header the launcher needs.
 
 ## Meteor
 

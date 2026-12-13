@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <script src="/cover.js?v=2"></script>
+  <script src="/cover.js?v=3"></script>
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
     // Pick the likely state before first paint so the page does not jump once
@@ -276,7 +276,6 @@
       let fakeEnabledState = false;
       let pageHidden = document.hidden;
       let currentTarget = '';
-      let deferredTarget = '';
 
       function keepSameUrl() {
         try {
@@ -372,13 +371,6 @@
         frame.src = target;
       }
 
-      function loadDeferred() {
-        if (!deferredTarget) return;
-        const target = deferredTarget;
-        deferredTarget = '';
-        loadFrame(target);
-      }
-
       function coversApp(fake, restored) {
         if (!fake.enabled) return false;
         // The whole-page cover was already revealed before the launcher
@@ -432,7 +424,6 @@
         frame.inert = false;
         closeButton.inert = false;
         document.title = originalTitle;
-        if (deferredTarget) loadDeferred();
         focusApp();
       }
 
@@ -486,26 +477,19 @@
         } catch {}
 
         const fake = fakePrefs();
+        const xcloudTarget = isXcloud(target);
         const coverApp = coversApp(fake, restored);
         fakeEnabledState = fake.enabled;
-        if (coverApp && isXcloud(target)) {
-          // xCloud talks to its server and builds its whole UI as soon as its
-          // document runs. Keep it unloaded while the fake error is up, then
-          // start it only when the cover is revealed.
-          deferredTarget = target;
-          frame.dataset.loaded = '';
-          if (frame.getAttribute('src') !== 'about:blank') {
-            frame.src = 'about:blank';
-          }
-        } else {
-          deferredTarget = '';
-          if (frame.dataset.loaded !== target) {
-            loadFrame(target);
-          }
-        }
+        if (frame.dataset.loaded !== target) loadFrame(target);
 
-        if (!fake.enabled) {
+        // The xCloud entry page draws its own fake error shell and starts the
+        // bundle only after its reveal, so the launcher must not stack another
+        // cover on top of it. Hold the fake hostname in the tab instead.
+        if (!fake.enabled || xcloudTarget) {
           dismissFake();
+          if (xcloudTarget && fake.enabled) {
+            document.title = location.hostname || originalTitle;
+          }
         } else if (coverApp) {
           if (!window.maltCover?.isDisguise?.()) showFake();
         } else {
@@ -516,7 +500,6 @@
       function hide() {
         preparing = false;
         open = false;
-        deferredTarget = '';
         dismissFake();
         wrap.hidden = true;
         wrap.dataset.loading = '1';
@@ -561,7 +544,7 @@
         // GitHub Pages cannot send COOP/COEP. Let the worker add them to the
         // launcher navigation, then reload so this page becomes isolated.
         navigator.serviceWorker
-          .register('/anura-sw.js?v=8')
+          .register('/anura-sw.js?v=9')
           .then((registration) => {
             let reloading = false;
             const reload = () => {
@@ -611,9 +594,10 @@
         if (url.pathname === location.pathname && url.search === location.search) {
           return;
         }
-        // The same-URL launcher is opt-in from Settings. The fake error needs
-        // the layer too, so it implies the same-URL behavior.
-        if (!keepSameUrl() && !fakeEnabled()) return;
+        // Only the same-URL setting keeps the launcher loaded. With it off,
+        // the browser navigates normally and the app page shows its own
+        // full-page fake cover.
+        if (!keepSameUrl()) return;
         event.preventDefault();
         openTarget(url.pathname + url.search + url.hash);
       });
@@ -652,19 +636,12 @@
         }
       });
 
-      // The site-wide disguise was revealed before the launcher finished
-      // restoring an app: start any deferred frame now.
       window.addEventListener('malt-fake-page-revealed', () => {
-        if (fakeShown) {
-          revealFake();
-        } else if (deferredTarget) {
-          loadDeferred();
-          focusApp();
-        }
+        if (fakeShown) revealFake();
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
-        if (event.detail?.sameUrl || fakeEnabled()) return;
+        if (event.detail?.sameUrl) return;
         if (open || preparing) hide();
         else forgetSession();
       });
@@ -676,10 +653,9 @@
         fakeEnabledState = enabled;
         if (!enabled) {
           dismissFake();
-          if (open) loadDeferred();
           return;
         }
-        if (!wasEnabled && open) showFake();
+        if (!wasEnabled && open && !isXcloud(currentTarget)) showFake();
       });
 
       // The cover swallows the first Ctrl taps while it has focus, but keep a
@@ -722,7 +698,7 @@
       try {
         fakeEnabledState = fakePrefs().enabled;
         const target = sessionTarget();
-        if (target && (keepSameUrl() || fakeEnabled())) {
+        if (target && keepSameUrl()) {
           openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);

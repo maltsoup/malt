@@ -12,6 +12,10 @@
   let revealing = false;
   let disguise = false;
   let pageRevealed = false;
+  let titleGuardHost = '';
+  let titleGuardTimer = 0;
+  let titleGuardObserver = null;
+  let latestTitle = '';
 
   function loginPath() {
     return location.pathname === '/' || location.pathname === '/index.html';
@@ -66,6 +70,54 @@
     if (!originalTitle) originalTitle = document.title;
   }
 
+  // Pages keep running behind the cover and some of them rewrite the tab
+  // title (xCloud, unkernel). Hold the fake hostname by watching the <title>
+  // node too: xCloud's single-file client replaces its text directly, which
+  // bypasses a document.title setter.
+  function restoreCoverTitle() {
+    const host = titleGuardHost;
+    if (!host) return;
+    const node = document.querySelector('title');
+    const current = node ? node.textContent : document.title;
+    if (current === host) return;
+    // Some apps build their title from document.title, so a title that
+    // contains the fake hostname is already polluted; keep the real one.
+    if (current && !current.includes(host)) latestTitle = current;
+    if (node) node.textContent = host;
+    else document.title = host;
+  }
+
+  function startTitleGuard(host) {
+    if (!host) return;
+    if (titleGuardHost === host) {
+      restoreCoverTitle();
+      return;
+    }
+    stopTitleGuard();
+    titleGuardHost = host;
+    if (document.title && document.title !== host && !document.title.includes(host)) {
+      latestTitle = document.title;
+    }
+    document.title = host;
+    const head = document.head || document.documentElement;
+    titleGuardObserver = new MutationObserver(restoreCoverTitle);
+    titleGuardObserver.observe(head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    titleGuardTimer = setInterval(restoreCoverTitle, 1000);
+    restoreCoverTitle();
+  }
+
+  function stopTitleGuard() {
+    clearInterval(titleGuardTimer);
+    titleGuardTimer = 0;
+    if (titleGuardObserver) titleGuardObserver.disconnect();
+    titleGuardObserver = null;
+    titleGuardHost = '';
+  }
+
   function fallbackPage(host) {
     const name = host || 'this site';
     return (
@@ -116,7 +168,10 @@
         { once: true },
       );
     } catch {}
-    if (setTitle && location.hostname) document.title = location.hostname;
+    if (setTitle && location.hostname) {
+      document.title = location.hostname;
+      startTitleGuard(location.hostname);
+    }
     try {
       if (document.body) document.body.inert = true;
     } catch {}
@@ -126,10 +181,12 @@
   // after cover.js (GD) would overwrite the fake hostname. Save the real title
   // after parsing, then replace it; allow() puts it back on reveal.
   function setDisguiseTitleSoon() {
+    const host = location.hostname || '';
     const apply = () => {
       if (!frame || !disguise) return;
       rememberTitle();
-      if (location.hostname) document.title = location.hostname;
+      if (host) document.title = host;
+      startTitleGuard(host);
     };
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', apply, { once: true });
@@ -167,6 +224,7 @@
     if (location.hostname) {
       rememberTitle();
       document.title = location.hostname;
+      startTitleGuard(location.hostname);
     }
     loadCover(host);
   }
@@ -186,6 +244,7 @@
     // A session check must not remove the disguise before the user reveals
     // it. Only the reveal gesture, or a failed session (deny), ends it.
     if (disguise) return;
+    stopTitleGuard();
     root.removeAttribute('data-malt-cover');
     root.removeAttribute('data-auth-check');
     if (frame) {
@@ -195,7 +254,9 @@
     try {
       if (document.body) document.body.inert = false;
     } catch {}
-    if (originalTitle) document.title = originalTitle;
+    const title = latestTitle || originalTitle;
+    latestTitle = '';
+    if (title) document.title = title;
   }
 
   function deny() {
@@ -316,7 +377,14 @@
     // Only a top-level page gets the whole-page disguise. Apps opened in the
     // launcher's full-screen iframe already have the launcher's cover; a
     // second one inside the frame would need another reveal and show through
-    // after the outer cover is dismissed.
-    if (fakeEnabled() && window.top === window) startDisguise();
+    // after the outer cover is dismissed. The xCloud entry page supplies its
+    // own fake error page and overlay, so it opts out of this one.
+    if (
+      fakeEnabled() &&
+      window.top === window &&
+      !root.hasAttribute('data-malt-own-cover')
+    ) {
+      startDisguise();
+    }
   }
 })();
