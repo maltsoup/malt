@@ -192,6 +192,13 @@ on `/xcloud/app.html` while its internal pages change. It also works inside
 the **Keep same URL** frame, which loads the `/xcloud/` entry page;
 the service worker adds the COEP header the launcher needs.
 
+Because the app now runs inside a frame, the entry page delegates
+microphone, camera, display-capture and fullscreen permission to it. The app
+also adds the same features (and `allowfullscreen`) to the VM/session frames
+xCloud creates, so Selkies can use the microphone and fullscreen. If Chrome
+has already remembered a block for the site, reset its Microphone and Camera
+site permissions and allow them again.
+
 ## Meteor
 
 The **Meteor** card opens `/meteor/`, a small loader for the

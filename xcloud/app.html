@@ -11,6 +11,72 @@
     // this file returns to the shell so it is never the top-level document.
     if (window.top === window) location.replace('/xcloud/');
   </script>
+  <script>
+    // xCloud builds its VM/session frames from this document, but the frame
+    // allow list omits microphone and camera. Add the missing delegation
+    // before those frames navigate so getUserMedia and fullscreen work
+    // inside the VM.
+    (() => {
+      const extra = [
+        'microphone',
+        'camera',
+        'display-capture',
+        'web-share',
+        'autoplay',
+        'fullscreen',
+      ];
+      const merge = (value) => {
+        const parts = String(value || '')
+          .split(';')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        for (const feature of extra) {
+          if (!parts.some((part) => part.split(/\s+/)[0] === feature)) {
+            parts.push(feature + ' *');
+          }
+        }
+        return parts.join('; ');
+      };
+      const setAttribute = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name, value) {
+        if (this instanceof HTMLIFrameElement) {
+          const key = String(name).toLowerCase();
+          if (key === 'allow') value = merge(value);
+          if (key === 'allow' || key === 'src' || key === 'srcdoc') {
+            const allow = merge(this.getAttribute('allow'));
+            if (allow !== this.getAttribute('allow')) {
+              setAttribute.call(this, 'allow', allow);
+            }
+            if (!this.hasAttribute('allowfullscreen')) {
+              setAttribute.call(this, 'allowfullscreen', '');
+            }
+          }
+        }
+        return setAttribute.call(this, name, value);
+      };
+      const descriptor = Object.getOwnPropertyDescriptor(
+        HTMLIFrameElement.prototype,
+        'src',
+      );
+      if (descriptor?.set) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+          configurable: true,
+          enumerable: descriptor.enumerable,
+          get: descriptor.get,
+          set(value) {
+            const allow = merge(this.getAttribute('allow'));
+            if (allow !== this.getAttribute('allow')) {
+              setAttribute.call(this, 'allow', allow);
+            }
+            if (!this.hasAttribute('allowfullscreen')) {
+              setAttribute.call(this, 'allowfullscreen', '');
+            }
+            return descriptor.set.call(this, value);
+          },
+        });
+      }
+    })();
+  </script>
   <script defer src="/vendor/supabase.js?v=2.120.0"></script>
   <script defer src="/auth-client.js?v=1"></script>
   <script defer src="/gate.js?v=2"></script>

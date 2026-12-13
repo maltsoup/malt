@@ -77,7 +77,7 @@
   <iframe
     id="xcloud-frame"
     title="Xcloud"
-    allow="fullscreen; autoplay; clipboard-read; clipboard-write; gamepad; microphone; camera"
+    allow="fullscreen *; autoplay *; clipboard-read *; clipboard-write *; gamepad *; microphone *; camera *; display-capture *; web-share *"
     allowfullscreen
   ></iframe>
   <div id="xcloud-status" role="status" aria-live="polite"></div>
@@ -91,7 +91,7 @@
   const errorFrame = document.getElementById('xcloud-error-frame');
   if (!overlay || !frame || !status || !errorFrame) return;
 
-  const APP_URL = '/xcloud/app.html';
+  const APP_URL = '/xcloud/app.html?v=2';
   const fakeEnabled = (() => {
     try {
       return localStorage.getItem('malt-fake-error') === '1';
