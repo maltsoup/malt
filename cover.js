@@ -4,8 +4,10 @@
   const PASS_KEY = 'malt-cover-pass';
   const AUTH_KEY = /^sb-.*-auth-token(?:\.\d+)?$/;
   const FAKE_KEY = 'malt-fake-error';
+  const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
   const FAKE_REVEALED_KEY = 'malt-fake-revealed';
-  const COVER_URL = '/fake-error.html?v=4';
+  const FAKE_INTERNAL_RELOAD_KEY = 'malt-fake-internal-reload';
+  const COVER_URL = '/fake-error.html?v=5';
   const root = document.documentElement;
   let frame = null;
   let originalTitle = '';
@@ -40,12 +42,87 @@
 
   // Settings → Fake NAME NOT RESOLVED. It is stored by the launcher; reading
   // it here lets the disguise cover whole-page loads, not just app frames.
-  function fakeEnabled() {
+  function fakePrefs() {
     try {
-      return localStorage.getItem(FAKE_KEY) === '1';
+      const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
+      return {
+        enabled: localStorage.getItem(FAKE_KEY) === '1',
+        trigger: trigger === 'tab' || trigger === 'reload' ? trigger : 'both',
+      };
+    } catch {
+      return { enabled: false, trigger: 'both' };
+    }
+  }
+
+  function fakeEnabled() {
+    return fakePrefs().enabled;
+  }
+
+  function fakeRevealed() {
+    try {
+      return sessionStorage.getItem(FAKE_REVEALED_KEY) === '1';
     } catch {
       return false;
     }
+  }
+
+  function clearFakeRevealed() {
+    try {
+      sessionStorage.removeItem(FAKE_REVEALED_KEY);
+      sessionStorage.removeItem(FAKE_INTERNAL_RELOAD_KEY);
+    } catch {}
+  }
+
+  // Some pages reload themselves once after the user opens them (Anura picks
+  // up the worker's COOP/COEP headers, the launcher gets cross-origin
+  // isolated for an app). That internal reload must not count as the user
+  // reloading the page and asking for the cover again, so mark it one-shot.
+  function markInternalReload() {
+    try {
+      sessionStorage.setItem(FAKE_INTERNAL_RELOAD_KEY, '1');
+    } catch {}
+  }
+
+  function takeInternalReload() {
+    try {
+      const marked = sessionStorage.getItem(FAKE_INTERNAL_RELOAD_KEY) === '1';
+      if (marked) sessionStorage.removeItem(FAKE_INTERNAL_RELOAD_KEY);
+      return marked;
+    } catch {
+      return false;
+    }
+  }
+
+  function navigationReloaded() {
+    try {
+      const entry = performance.getEntriesByType?.('navigation')?.[0];
+      if (entry?.type) return entry.type === 'reload';
+    } catch {}
+    try {
+      return performance.navigation?.type === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  // A fresh load in a new tab is covered. Once the user has revealed the
+  // cover in this tab, plain link navigation should not ask again. Only a
+  // reload does, and only when the Show it again setting includes reload.
+  // A marked internal reload is skipped once so opening an app does not make
+  // the cover return.
+  function shouldCoverOnLoad() {
+    const fake = fakePrefs();
+    if (!fake.enabled) return false;
+    if (!fakeRevealed()) return true;
+    if (!navigationReloaded()) {
+      // A stale marker from an interrupted reload must not hide a real one.
+      try {
+        sessionStorage.removeItem(FAKE_INTERNAL_RELOAD_KEY);
+      } catch {}
+      return false;
+    }
+    if (takeInternalReload()) return false;
+    return fake.trigger === 'reload' || fake.trigger === 'both';
   }
 
   function markFakeRevealed() {
@@ -131,14 +208,12 @@
       '</style></head><body><main><h1>This site can’t be reached</h1>' +
       '<p><strong>' + name + '</strong>’s server IP address could not be found.</p>' +
       '<p style="margin-top:1rem;color:#80868b">ERR_NAME_NOT_RESOLVED</p>' +
-      '</main><script>let n=0,t=0,m=0,u=0;' +
+      '</main><script>let n=0,t=0;' +
       'function r(){parent.postMessage({type:"malt-fake-reveal"},"*");}' +
       'addEventListener("keydown",e=>{' +
       'if(e.key==="Control"&&!e.repeat&&!e.altKey&&!e.shiftKey&&!e.metaKey){' +
       'n+=1;clearTimeout(t);if(n>=2){n=0;r();}' +
       'else{t=setTimeout(()=>n=0,700);}return;}n=0;clearTimeout(t);});' +
-      'addEventListener("click",e=>{if(e.target.closest&&e.target.closest("a,button"))return;' +
-      'm+=1;clearTimeout(u);if(m>=2){m=0;r();}else{u=setTimeout(()=>m=0,500);}});' +
       '<\/script></body></html>'
     );
   }
@@ -233,11 +308,25 @@
   // load. The page keeps loading behind it (gate.js/auth.js keep the cover up
   // through allow()), and the reveal gesture just removes the overlay.
   function startDisguise() {
+    if (disguise && frame) return;
+    clearFakeRevealed();
     disguise = true;
     const host = location.hostname || '';
     putCover(fallbackPage(host), false);
     loadCover(host);
     setDisguiseTitleSoon();
+  }
+
+  // Put the whole-page cover back after the user leaves and returns to this
+  // tab, or after a reload that asks for it. Used by the launcher when no app
+  // frame is open; standalone pages call it from the visibility handler below.
+  function recover() {
+    if (!fakeEnabled() || !hasToken()) return false;
+    if (window.top !== window) return false;
+    if (root.hasAttribute('data-malt-own-cover')) return false;
+    if (disguise && frame) return false;
+    startDisguise();
+    return true;
   }
 
   function allow() {
@@ -281,6 +370,9 @@
     if (disguise) {
       disguise = false;
       pageRevealed = true;
+      // A reveal ends any pending internal-reload exemption: the next real
+      // reload should ask again.
+      clearFakeRevealed();
       markFakeRevealed();
       allow();
       try {
@@ -307,8 +399,10 @@
     allow,
     deny,
     show,
+    recover,
     reveal,
     clearPass,
+    graceReload: markInternalReload,
     hasPass: passActive,
     hasToken,
     isDisguise: () => disguise,
@@ -360,6 +454,8 @@
   const token = hasToken();
   const pass = passActive();
 
+  if (!fakeEnabled()) clearFakeRevealed();
+
   if (!token && !pass) {
     // Stop the parser so the app's own HTML, scripts and downloads never run
     // behind the cover. Everything that should survive is created after
@@ -382,9 +478,27 @@
     if (
       fakeEnabled() &&
       window.top === window &&
-      !root.hasAttribute('data-malt-own-cover')
+      !root.hasAttribute('data-malt-own-cover') &&
+      shouldCoverOnLoad()
     ) {
       startDisguise();
     }
   }
+
+  // The launcher has its own app-frame cover, so it handles a tab return when
+  // an app is open and asks us to recover when no app is open. Standalone app
+  // pages use this handler directly. xCloud and the launcher opt out because
+  // they draw their own cover.
+  let pageWasHidden = document.hidden;
+  document.addEventListener('visibilitychange', () => {
+    const wasHidden = pageWasHidden;
+    pageWasHidden = document.hidden;
+    if (!wasHidden || pageWasHidden || !fakeEnabled() || !hasToken()) return;
+    if (window.top !== window) return;
+    if (root.hasAttribute('data-malt-own-cover')) return;
+    if (loginPath() && document.body?.classList.contains('app-open')) return;
+    const fake = fakePrefs();
+    if (fake.trigger !== 'tab' && fake.trigger !== 'both') return;
+    recover();
+  });
 })();

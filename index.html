@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <script src="/cover.js?v=3"></script>
+  <script src="/cover.js?v=4"></script>
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
     // Pick the likely state before first paint so the page does not jump once
@@ -141,7 +141,7 @@
       class="fake-frame"
       id="fake-frame"
       title="This site can’t be reached"
-      src="fake-error.html?v=4"
+      src="fake-error.html?v=5"
       aria-hidden="true"
       hidden
     ></iframe>
@@ -163,18 +163,12 @@
       const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
       const read = () => {
         try {
-          const current = localStorage.getItem(KEY);
-          if (current !== null) {
-            localStorage.removeItem(OLD_KEY);
-            return current === '1';
-          }
-          if (localStorage.getItem(OLD_KEY) === '1') {
-            localStorage.setItem(KEY, '1');
-            localStorage.removeItem(OLD_KEY);
-            return true;
-          }
+          // The old Anura key is cleanup only now. Treating it as a fallback
+          // made pages behave as if Keep same URL was on after it had been
+          // turned off, because the removed key kept turning the setting back
+          // on. Only the current key may enable the launcher layer.
           localStorage.removeItem(OLD_KEY);
-          return false;
+          return localStorage.getItem(KEY) === '1';
         } catch {
           return false;
         }
@@ -279,18 +273,9 @@
 
       function keepSameUrl() {
         try {
-          const current = localStorage.getItem(SAME_URL_KEY);
-          if (current !== null) {
-            localStorage.removeItem(OLD_SAME_URL_KEY);
-            return current === '1';
-          }
-          if (localStorage.getItem(OLD_SAME_URL_KEY) === '1') {
-            localStorage.setItem(SAME_URL_KEY, '1');
-            localStorage.removeItem(OLD_SAME_URL_KEY);
-            return true;
-          }
+          // Cleanup only: an old key must never turn the layer back on.
           localStorage.removeItem(OLD_SAME_URL_KEY);
-          return false;
+          return localStorage.getItem(SAME_URL_KEY) === '1';
         } catch {
           return false;
         }
@@ -329,6 +314,8 @@
       function markRevealed() {
         try {
           sessionStorage.setItem(FAKE_REVEALED_KEY, '1');
+          // A reveal ends any pending internal-reload exemption.
+          sessionStorage.removeItem('malt-fake-internal-reload');
         } catch {}
       }
 
@@ -373,11 +360,19 @@
 
       function coversApp(fake, restored) {
         if (!fake.enabled) return false;
-        // The whole-page cover was already revealed before the launcher
-        // restored the app; do not cover it a second time.
-        if (restored && window.maltCover?.pageRevealed?.()) return false;
-        if (!restored) return true;
-        if (fake.trigger === 'reload' || fake.trigger === 'both') return true;
+        // The whole-page cover is already up, or was revealed on this load.
+        if (window.maltCover?.isDisguise?.()) return false;
+        if (restored) {
+          if (window.maltCover?.pageRevealed?.()) return false;
+          // The cover script already decided this load should stay uncovered
+          // (same-tab navigation or one of its internal reloads). Covering the
+          // restored app here would make one app click ask for Ctrl twice.
+          if (wasRevealed()) return false;
+          // After a reload, only ask again when the setting includes reload.
+          return fake.trigger === 'reload' || fake.trigger === 'both';
+        }
+        // Clicking through apps in the same tab is not a new reveal. Ask
+        // again only after the tab was left and returned to, or a reload.
         return !wasRevealed();
       }
 
@@ -405,7 +400,6 @@
 
       function dismissFake() {
         fakeShown = false;
-        clearRevealed();
         fakeFrame.hidden = true;
         fakeFrame.setAttribute('aria-hidden', 'true');
         frame.setAttribute('aria-hidden', 'false');
@@ -550,6 +544,9 @@
             const reload = () => {
               if (reloading || !preparing) return;
               reloading = true;
+              // This reload only enables COOP/COEP; it is not the user
+              // reloading the page, so the fake cover must not come back.
+              window.maltCover?.graceReload?.();
               location.reload();
             };
             registration.addEventListener('updatefound', () => {
@@ -616,7 +613,13 @@
           return;
         }
         wrap.dataset.loading = '0';
-        if (fakeShown) {
+        if (window.maltCover?.isDisguise?.()) {
+          // The whole-page cover owns the keyboard. If the app frame takes
+          // focus, Ctrl Ctrl would land inside the app instead of the cover.
+          try {
+            document.getElementById('malt-cover-frame')?.focus();
+          } catch {}
+        } else if (fakeShown) {
           focusLauncher();
         } else {
           try {
@@ -638,6 +641,18 @@
 
       window.addEventListener('malt-fake-page-revealed', () => {
         if (fakeShown) revealFake();
+        else if (open) focusApp();
+        // The xCloud shell draws its own cover, but it steps aside while the
+        // launcher's whole-page cover is up. Tell it that reveal happened so
+        // the user does not have to press Ctrl twice after a reload.
+        if (open && isXcloud(currentTarget)) {
+          try {
+            frame.contentWindow.postMessage(
+              { type: 'malt-parent-revealed' },
+              location.origin,
+            );
+          } catch {}
+        }
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
@@ -653,6 +668,7 @@
         fakeEnabledState = enabled;
         if (!enabled) {
           dismissFake();
+          clearRevealed();
           return;
         }
         if (!wasEnabled && open && !isXcloud(currentTarget)) showFake();
@@ -687,10 +703,19 @@
         pageHidden = document.hidden;
         // Only a real hidden -> visible transition re-covers the app, so the
         // initial page load keeps the restored revealed/covered state.
-        if (!wasHidden || pageHidden || !open || preparing) return;
+        if (!wasHidden || pageHidden || preparing) return;
         const fake = fakePrefs();
         if (!fake.enabled) return;
-        if (fake.trigger === 'tab' || fake.trigger === 'both') showFake();
+        if (fake.trigger !== 'tab' && fake.trigger !== 'both') return;
+        if (!open) {
+          // No app frame is open, so the whole launcher needs its own cover.
+          window.maltCover?.recover?.();
+          return;
+        }
+        // xCloud's entry page draws and reveals its own cover. Stacking the
+        // launcher cover over it would require two separate Ctrl gestures.
+        if (isXcloud(currentTarget)) return;
+        showFake();
       });
 
       // Reopen after a reload. The session value is only a convenience; the
@@ -702,7 +727,6 @@
           openTarget(target, true);
         } else {
           sessionStorage.removeItem(OPEN_KEY);
-          clearRevealed();
         }
       } catch {}
     })();

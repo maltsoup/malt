@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>This site can’t be reached</title>
-<script src="/cover.js?v=3"></script>
+<script src="/cover.js?v=4"></script>
 <script defer src="/vendor/supabase.js?v=2.120.0"></script>
 <script defer src="/auth-client.js?v=1"></script>
 <script defer src="/gate.js?v=2"></script>
@@ -71,7 +71,7 @@
 </style>
 </head>
 <body>
-<iframe id="xcloud-error-frame" src="/fake-error.html?v=4" title="This site can’t be reached"></iframe>
+<iframe id="xcloud-error-frame" src="/fake-error.html?v=5" title="This site can’t be reached"></iframe>
 
 <div id="xcloud-overlay" aria-hidden="true">
   <iframe
@@ -104,6 +104,77 @@
       return false;
     }
   })();
+  const FAKE_REVEALED_KEY = 'malt-fake-revealed';
+  const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
+
+  // When this entry page sits in the launcher's app frame and the launcher is
+  // showing its own whole-page cover (a reload with an app restored), the
+  // launcher's cover is the one reveal the user should have to do. Stay
+  // hidden beneath it and start only when the launcher says it was revealed.
+  function parentCoverIsUp() {
+    try {
+      return (
+        window.parent !== window &&
+        !!window.parent.maltCover?.isDisguise?.()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  const parentCovering = parentCoverIsUp();
+
+  function fakeTrigger() {
+    try {
+      const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
+      return trigger === 'tab' || trigger === 'reload' ? trigger : 'both';
+    } catch {
+      return 'both';
+    }
+  }
+
+  function wasRevealed() {
+    try {
+      return sessionStorage.getItem(FAKE_REVEALED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function clearRevealed() {
+    try {
+      sessionStorage.removeItem(FAKE_REVEALED_KEY);
+    } catch {}
+  }
+
+  function markRevealed() {
+    try {
+      sessionStorage.setItem(FAKE_REVEALED_KEY, '1');
+      // A reveal ends any pending internal-reload exemption.
+      sessionStorage.removeItem('malt-fake-internal-reload');
+    } catch {}
+  }
+
+  function navigationReloaded() {
+    try {
+      const entry = performance.getEntriesByType?.('navigation')?.[0];
+      if (entry?.type) return entry.type === 'reload';
+    } catch {}
+    try {
+      return performance.navigation?.type === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  function shouldCoverOnLoad() {
+    if (!fakeEnabled) return false;
+    if (!wasRevealed()) return true;
+    const trigger = fakeTrigger();
+    return (
+      (trigger === 'reload' || trigger === 'both') && navigationReloaded()
+    );
+  }
   let loaded = false;
   let loading = false;
   let started = false;
@@ -129,6 +200,9 @@
     loading = false;
     status.classList.remove('visible');
     status.textContent = '';
+    // If the cover came back while the app was still booting, keep the
+    // keyboard on the error page instead of letting the app grab focus.
+    if (!overlay.classList.contains('visible')) return;
     try {
       frame.focus();
     } catch {}
@@ -158,10 +232,47 @@
       });
   }
 
+  let coverFocusTimer = 0;
+
+  function focusCover() {
+    if (overlay.classList.contains('visible')) return;
+    // Focus already belongs to the error page (even its Reload button); do
+    // not keep resetting it to the document body. Check the frame's own
+    // document: the iframe element can be active while its window is not.
+    let inside = false;
+    try {
+      inside = !!errorFrame.contentDocument?.hasFocus?.();
+    } catch {}
+    if (inside) return;
+    try {
+      errorFrame.focus({ preventScroll: true });
+    } catch {}
+    try {
+      errorFrame.contentWindow?.focus();
+    } catch {}
+  }
+
+  // The hidden app can pull focus back into itself after the cover returns.
+  // Keep the visible error frame focused so Ctrl Ctrl reaches its listener.
+  function startCoverFocusGuard() {
+    focusCover();
+    if (coverFocusTimer) return;
+    coverFocusTimer = setInterval(focusCover, 300);
+  }
+
+  function stopCoverFocusGuard() {
+    if (coverFocusTimer) clearInterval(coverFocusTimer);
+    coverFocusTimer = 0;
+  }
+
   function show() {
+    stopCoverFocusGuard();
     overlay.classList.add('visible');
     overlay.setAttribute('aria-hidden', 'false');
+    errorFrame.hidden = true;
     errorFrame.inert = true;
+    frame.inert = false;
+    if (fakeEnabled) markRevealed();
     if (loaded) {
       try {
         frame.focus();
@@ -184,16 +295,21 @@
   function hide() {
     overlay.classList.remove('visible');
     overlay.setAttribute('aria-hidden', 'true');
+    errorFrame.hidden = false;
     errorFrame.inert = false;
+    // Keep the hidden app from taking focus back: Ctrl Ctrl has to reach this
+    // page (or the error frame) while the cover is up, not the app beneath it.
+    frame.inert = true;
     if (document.activeElement === frame) {
       try {
         frame.blur();
       } catch {}
-      try {
-        document.body.tabIndex = -1;
-        document.body.focus({ preventScroll: true });
-      } catch {}
     }
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
+    } catch {}
+    startCoverFocusGuard();
   }
 
   frame.addEventListener('load', onFrameLoad);
@@ -203,6 +319,14 @@
     const type = event.data && event.data.type;
     if (type === 'malt-fake-reveal') show();
     else if (type === 'malt-fake-reload') location.reload();
+  });
+
+  // The launcher's whole-page cover owns the reveal when an xCloud layer is
+  // restored after a reload. Start the app when that cover is dismissed.
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    if (event.origin !== location.origin) return;
+    if (event.data && event.data.type === 'malt-parent-revealed') show();
   });
 
   let ctrlTaps = 0;
@@ -235,19 +359,30 @@
     true,
   );
 
-  // With the fake error setting on, switching away from the tab returns to
-  // the error page. The iframe stays loaded and is only hidden; its document
-  // is never changed or removed. With the setting off there is no cover to
-  // return to, so the app simply stays visible.
+  // With the fake error setting on, leaving and returning to the tab brings
+  // back the error page when Show it again includes tab changes. Do the work
+  // on the visible event instead of hiding immediately: a normal navigation
+  // also makes the old document hidden, and clearing the reveal state there
+  // would make the next page in the same tab ask for Ctrl again.
+  let pageWasHidden = document.hidden;
   document.addEventListener('visibilitychange', () => {
-    if (!fakeEnabled) return;
-    if (document.hidden) {
+    const wasHidden = pageWasHidden;
+    pageWasHidden = document.hidden;
+    if (!fakeEnabled || document.hidden) return;
+    // A launcher whole-page cover above this frame handles the reveal itself.
+    if (parentCoverIsUp()) return;
+    const trigger = fakeTrigger();
+    let covered = false;
+    if (wasHidden && (trigger === 'tab' || trigger === 'both')) {
+      clearRevealed();
       hide();
-      return;
+      covered = true;
     }
     // Some fullscreen transitions emit visibilitychange while the page is
-    // still visible. Only hide when the tab is actually hidden, then put the
-    // keyboard back on this page so the Ctrl gesture works again.
+    // still visible. Put the keyboard back on this page so the Ctrl gesture
+    // works again. When hide() just showed the cover, it already focused the
+    // error frame; focusing the body here would take that focus away.
+    if (covered) return;
     try {
       document.body.tabIndex = -1;
       document.body.focus({ preventScroll: true });
@@ -255,10 +390,14 @@
   });
 
   // With the fake error setting off there is nothing to reveal: start the app
-  // right away. Signed-out visitors never reach this script because cover.js
-  // stops the parser and shows the login gate instead.
-  if (!fakeEnabled && window.maltCover?.hasToken?.()) {
+  // right away. The same applies when this tab already revealed the cover and
+  // the user only clicked through to another page. While a parent whole-page
+  // cover is up, hide this page's own error frame and wait for its reveal.
+  // Signed-out visitors never reach this script because cover.js stops the
+  // parser and shows the login gate instead.
+  if (parentCovering) {
     errorFrame.hidden = true;
+  } else if (!shouldCoverOnLoad() && window.maltCover?.hasToken?.()) {
     show();
   }
 

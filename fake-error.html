@@ -710,23 +710,27 @@ a {
     }
   });
 
-  // Touch devices have no Ctrl key: two quick taps on the page background do
-  // the same reveal, so the signed-out gate cannot lock a phone out of login.
-  let pageTaps = 0;
-  let pageTapTimer = 0;
-  document.addEventListener('click', (event) => {
-    if (event.target.closest?.('a,button')) return;
-    pageTaps += 1;
-    clearTimeout(pageTapTimer);
-    if (pageTaps >= 2) {
-      pageTaps = 0;
-      if (window.parent !== window) tellParent('malt-fake-reveal');
-    } else {
-      pageTapTimer = setTimeout(() => {
+  // Touch-only devices have no Ctrl key. Keep the two-tap fallback there so
+  // the signed-out gate cannot lock a phone out of login, but never reveal on
+  // a double-click from a mouse or trackpad: a keyboard device uses Ctrl Ctrl.
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  if (touchOnly) {
+    let pageTaps = 0;
+    let pageTapTimer = 0;
+    document.addEventListener('click', (event) => {
+      if (event.target.closest?.('a,button')) return;
+      pageTaps += 1;
+      clearTimeout(pageTapTimer);
+      if (pageTaps >= 2) {
         pageTaps = 0;
-      }, 500);
-    }
-  });
+        if (window.parent !== window) tellParent('malt-fake-reveal');
+      } else {
+        pageTapTimer = setTimeout(() => {
+          pageTaps = 0;
+        }, 500);
+      }
+    });
+  }
 
   // Two taps of Ctrl reveal the app behind the launcher's cover, matching the
   // gesture used by the standalone fake-error page.

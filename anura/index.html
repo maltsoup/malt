@@ -2,7 +2,7 @@
 <html>
 	<head>
 		<base href="/" />
-		<script src="/cover.js?v=3"></script>
+		<script src="/cover.js?v=4"></script>
 		<script>
 			// The service worker adds COOP/COEP to this entry page. A page cannot
 			// become cross-origin isolated without a fresh navigation, so reload
@@ -44,6 +44,10 @@
 						try {
 							sessionStorage.setItem('anura-sw-reload', '1');
 						} catch {}
+						// Only a top-level reload needs the fake-cover exemption. In
+						// the launcher's app frame this reloads just the frame, and
+						// leaving a marker behind would hide a later real reload.
+						if (window.top === window) window.maltCover?.graceReload?.();
 						location.reload();
 						return;
 					}
@@ -55,6 +59,7 @@
 					try {
 						sessionStorage.setItem(key, String(attempts + 1));
 					} catch {}
+					if (window.top === window) window.maltCover?.graceReload?.();
 					location.reload();
 				});
 				// Boot.js also checks for updates, but it may itself be an older

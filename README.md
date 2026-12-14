@@ -1,7 +1,7 @@
 # Malt
 
 A minimal private launcher: signed-out visitors see a fake DNS error until
-they double-tap Ctrl (or tap twice on a touch screen), then a flat dark
+they double-tap Ctrl (or tap twice on a touch-only device), then a flat dark
 background with centered “coming soon” text and a white login button.
 Signed-in visitors get app cards for unkernel, AnuraOS, xCloud, Meteor,
 Geometry Dash and Files.
@@ -12,8 +12,8 @@ Geometry Dash and Files.
 - `styles.css` — flat dark theme.
 - `auth.js` — homepage login UI and signed-in/out state.
 - `auth-client.js` — shared Supabase client and safe `?next=` handling.
-- `cover.js` — site-wide signed-out cover; stops the page and shows the fake
-  DNS error until Ctrl is double-tapped.
+- `cover.js` — site-wide signed-out cover and signed-in fake-error disguise;
+  stops the page and shows the fake DNS error until Ctrl is double-tapped.
 - `gate.js` — session check for the entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
@@ -70,7 +70,7 @@ Every entry page — `/`, `/unkernel/` (including its probe pages), `/anura/`,
 stored session before its own scripts run. Without one, `cover.js` appends a
 full-screen copy of the fake `ERR_NAME_NOT_RESOLVED` page and calls
 `window.stop()`, so the real page body, game bundles and downloads never
-start. Double-tap Ctrl on the cover (or tap the page twice on a touch
+start. Double-tap Ctrl on the cover (or tap the page twice on a touch-only
 device) to open `/?login=1`; the login dialog then returns to the requested
 page (`?next=<path>`) after a successful login. A page opened with a stored
 session stays hidden until `gate.js` confirms the session with Supabase.
@@ -142,42 +142,51 @@ browser's back button.
 
 ## Fake error cover
 
-**Settings → Fake NAME NOT RESOLVED** is off by default. When it is on,
-every full page load by a signed-in visitor is covered as a whole — the
-launcher's main menu included — with a copy of Chrome's
+**Settings → Fake NAME NOT RESOLVED** is off by default. When it is on, a
+fresh tab (and a reload, when **Show it again** includes reloads) is covered
+as a whole — the launcher's main menu included — with a copy of Chrome's
 `ERR_NAME_NOT_RESOLVED` page (`fake-error.html`). The page keeps running
 underneath the cover. Double-tap Ctrl to reveal it (two quick taps on a
-touch screen); the cover disappears in place. The same gesture is used by
-the standalone fake-error page this was copied from.
+touch-only device); the cover disappears in place. A mouse double-click does
+not reveal it. The same gesture is used by the standalone fake-error page
+this was copied from.
+
+Once revealed, the cover stays out of the way while you click through the
+site in the same tab, including opening xCloud or another app. It comes back
+only when **Show it again** says so: **On tab change** re-covers the page
+when you leave and return to the tab, **On reload** re-covers it when the
+page is reloaded, and **Both** does either. A fresh tab starts covered again.
 
 With **Keep same URL** on, opening a same-origin app keeps the launcher
 loaded, shows the app cover over it, and leaves the URL unchanged. With
 **Keep same URL** off, the link navigates normally and the destination page
-shows its own full-page cover; the URL changes as usual.
+shows its own full-page cover when one is due; the URL changes as usual.
 
 **Show it again** chooses when the launcher's app cover returns after you
-reveal it: **On tab change**, **On reload**, or **Both**. The app cover
-starts on every fresh open and when switching apps; with **Keep same URL**
-off, every full page load is covered instead. The fake page is local static
-HTML and loads no third-party resources. Its **Reload** button reloads the
-page (and restores the open app when the launcher is in use). This is a
-visual disguise, not a security boundary. The separate signed-out site gate
-above always uses the same page, and the app's own files are unchanged.
-xCloud has its own copy of this shell at `/xcloud/`, so the launcher does not
-stack a second cover on top of it.
+reveal it: **On tab change**, **On reload**, or **Both**. With **Keep same
+URL** off, the same rules apply to whole-page loads, so a normal link click
+does not ask again. The fake page is local static HTML and loads no
+third-party resources. Its **Reload** button reloads the page (and restores
+the open app when the launcher is in use). This is a visual disguise, not a
+security boundary. The separate signed-out site gate above always uses the
+same page, and the app's own files are unchanged. xCloud has its own copy of
+this shell at `/xcloud/`, so the launcher does not stack a second cover on
+top of it.
 
 ## xCloud
 
 The **xCloud** card opens `/xcloud/`, a small entry page. With **Fake NAME
 NOT RESOLVED** on, it shows the same `ERR_NAME_NOT_RESOLVED` page as the rest
 of the site and loads `/xcloud/app.html` into a hidden full-screen overlay
-only after double-Ctrl (or two taps on a touch screen). It fetches the bundle
-and assigns it to the overlay frame's `srcdoc`, so the running app's document
-URL is `about:srcdoc` instead of a normal `https://malt.pepr.org/...` page.
-No xCloud request is made before the reveal. With the setting off, the page
-opens the app directly. Switching tabs hides the overlay; showing it again
-does not reload the app, so its page state survives. Direct visits to
-`xcloud/app.html` return to the `/xcloud/` shell.
+only after double-Ctrl (or two taps on a touch-only device). It fetches the
+bundle and assigns it to the overlay frame's `srcdoc`, so the running app's
+document URL is `about:srcdoc` instead of a normal `https://malt.pepr.org/...`
+page. No xCloud request is made before the reveal. With the setting off, the
+page opens the app directly. If the cover was already revealed in this tab,
+opening xCloud from another page shows it directly instead of asking again.
+Switching tabs covers it again when **Show it again** includes tab changes;
+showing it again does not reload the app, so its page state survives. Direct
+visits to `xcloud/app.html` return to the `/xcloud/` shell.
 
 `xcloud/app.html` is a self-hosted copy of the single-file xCloud build from
 [maltsoup/xCloud-single-file](https://github.com/maltsoup/xCloud-single-file).
