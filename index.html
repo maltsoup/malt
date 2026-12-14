@@ -15,7 +15,7 @@
   <meta name="twitter:title" content="Malt">
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <script src="/cover.js?v=4"></script>
+  <script src="/cover.js?v=5"></script>
   <link rel="stylesheet" href="styles.css?v=9">
   <script>
     // Pick the likely state before first paint so the page does not jump once
@@ -141,7 +141,6 @@
       class="fake-frame"
       id="fake-frame"
       title="This site can’t be reached"
-      src="fake-error.html?v=5"
       aria-hidden="true"
       hidden
     ></iframe>
@@ -255,6 +254,17 @@
       const closeButton = document.getElementById('app-close');
       const fakeFrame = document.getElementById('fake-frame');
       if (!wrap || !frame || !closeButton || !fakeFrame) return;
+
+      // Draw the app cover from the inlined Chrome clone that cover.js uses.
+      // Loading fake-error.html separately can fail behind a school filter
+      // and leave a blank/native error frame instead.
+      try {
+        if (window.maltCover?.errorHtml) {
+          fakeFrame.srcdoc = window.maltCover.errorHtml(location.hostname || '');
+        } else {
+          fakeFrame.src = 'fake-error.html?v=5';
+        }
+      } catch {}
 
       const OPEN_KEY = 'malt-open-app';
       const COI_KEY = 'malt-home-coi-attempt';

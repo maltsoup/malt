@@ -14,6 +14,8 @@ Geometry Dash and Files.
 - `auth-client.js` — shared Supabase client and safe `?next=` handling.
 - `cover.js` — site-wide signed-out cover and signed-in fake-error disguise;
   stops the page and shows the fake DNS error until Ctrl is double-tapped.
+  The Chrome error markup is inlined so drawing the cover never waits on a
+  second request that a school filter or a busy connection could delay.
 - `gate.js` — session check for the entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
@@ -166,12 +168,16 @@ shows its own full-page cover when one is due; the URL changes as usual.
 reveal it: **On tab change**, **On reload**, or **Both**. With **Keep same
 URL** off, the same rules apply to whole-page loads, so a normal link click
 does not ask again. The fake page is local static HTML and loads no
-third-party resources. Its **Reload** button reloads the page (and restores
-the open app when the launcher is in use). This is a visual disguise, not a
-security boundary. The separate signed-out site gate above always uses the
-same page, and the app's own files are unchanged. xCloud has its own copy of
-this shell at `/xcloud/`, so the launcher does not stack a second cover on
-top of it.
+third-party resources. Its markup is also inlined in `cover.js`, and the
+launcher and xCloud shells use that inlined copy for their own covers, so a
+tab return always draws the styled Chrome clone even if `fake-error.html`
+cannot be fetched. Keep the copy in `cover.js` in sync with
+`fake-error.html` when editing either one. Its **Reload** button reloads the
+page (and restores the open app when the launcher is in use). This is a
+visual disguise, not a security boundary. The separate signed-out site gate
+above always uses the same page, and the app's own files are unchanged.
+xCloud has its own copy of this shell at `/xcloud/`, so the launcher does
+not stack a second cover on top of it.
 
 ## xCloud
 

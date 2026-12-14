@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>This site can’t be reached</title>
-<script src="/cover.js?v=4"></script>
+<script src="/cover.js?v=5"></script>
 <script defer src="/vendor/supabase.js?v=2.120.0"></script>
 <script defer src="/auth-client.js?v=1"></script>
 <script defer src="/gate.js?v=2"></script>
@@ -71,7 +71,7 @@
 </style>
 </head>
 <body>
-<iframe id="xcloud-error-frame" src="/fake-error.html?v=5" title="This site can’t be reached"></iframe>
+<iframe id="xcloud-error-frame" title="This site can’t be reached"></iframe>
 
 <div id="xcloud-overlay" aria-hidden="true">
   <iframe
@@ -90,6 +90,15 @@
   const status = document.getElementById('xcloud-status');
   const errorFrame = document.getElementById('xcloud-error-frame');
   if (!overlay || !frame || !status || !errorFrame) return;
+  // Use the inlined Chrome clone instead of loading fake-error.html as a
+  // second request, which a school filter can delay or block.
+  try {
+    if (window.maltCover?.errorHtml) {
+      errorFrame.srcdoc = window.maltCover.errorHtml(location.hostname || '');
+    } else {
+      errorFrame.src = '/fake-error.html?v=5';
+    }
+  } catch {}
 
   const APP_URL = '/xcloud/app.html?v=4';
   // Load the app into a srcdoc frame by default. Its document URL is then
