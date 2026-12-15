@@ -756,6 +756,23 @@ a {
     ctrlTaps = 0;
     clearTimeout(ctrlTapTimer);
   }, true);
+
+  // An embedding page can arm this frame so the Tab key hides/shows the
+  // overlay there. Tab navigation stays untouched unless armed.
+  let embedArmed = false;
+  addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    const type = event.data && event.data.type;
+    if (type === 'malt-embed-arm') embedArmed = true;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!embedArmed) return;
+    if (event.key !== 'Tab' || event.repeat ||
+        event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    tellParent('malt-embed-toggle');
+  }, true);
 })();
 </script>
 </body>

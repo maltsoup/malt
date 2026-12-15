@@ -18,6 +18,11 @@
   let titleGuardObserver = null;
   let latestTitle = '';
 
+  // Embedded overlays (a bookmarklet or embedding page) can arm this page so
+  // a plain Tab hides/shows that overlay. Top-level Tab navigation is untouched.
+  let embedArmed = false;
+  const armedEmbedFrames = new WeakSet();
+
   function loginPath() {
     return location.pathname === '/' || location.pathname === '/index.html';
   }
@@ -956,6 +961,23 @@ a {
     ctrlTaps = 0;
     clearTimeout(ctrlTapTimer);
   }, true);
+
+  // An embedding page can arm this frame so the Tab key hides/shows the
+  // overlay there. Tab navigation stays untouched unless armed.
+  let embedArmed = false;
+  addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    const type = event.data && event.data.type;
+    if (type === 'malt-embed-arm') embedArmed = true;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!embedArmed) return;
+    if (event.key !== 'Tab' || event.repeat ||
+        event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    tellParent('malt-embed-toggle');
+  }, true);
 })();
 </script>
 </body>
@@ -964,6 +986,50 @@ a {
 
   function coverHtml(host) {
     return COVER_HTML.split('malt.pepr.org').join(host || 'this site');
+  }
+
+  // Embedded overlay support: an embedding page posts malt-embed-arm to its
+  // framed site page. Each armed frame grabs a plain Tab press and passes a
+  // toggle request up to the embedding page. Frames only opt in when their
+  // own parent arms them, so normal top-level Tab navigation is unchanged.
+  function armEmbedFrame(child) {
+    if (!child || !embedArmed) return;
+    try {
+      child.contentWindow?.postMessage({ type: 'malt-embed-arm' }, '*');
+    } catch {}
+    if (armedEmbedFrames.has(child)) return;
+    armedEmbedFrames.add(child);
+    try {
+      child.addEventListener('load', () => {
+        if (!embedArmed) return;
+        try {
+          child.contentWindow?.postMessage({ type: 'malt-embed-arm' }, '*');
+        } catch {}
+      });
+    } catch {}
+  }
+
+  function armEmbed() {
+    if (embedArmed) return;
+    embedArmed = true;
+    document.addEventListener('keydown', onEmbedKey, true);
+    if (frame) armEmbedFrame(frame);
+    let frames = [];
+    try {
+      frames = Array.from(document.querySelectorAll('iframe'));
+    } catch {}
+    for (const child of frames) armEmbedFrame(child);
+  }
+
+  function onEmbedKey(event) {
+    if (!embedArmed) return;
+    if (event.key !== 'Tab' || event.repeat ||
+        event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    try {
+      window.parent.postMessage({ type: 'malt-embed-toggle' }, '*');
+    } catch {}
   }
 
   function newCoverFrame() {
@@ -982,6 +1048,7 @@ a {
     rememberTitle();
     root.setAttribute('data-malt-cover', '');
     if (!frame) frame = newCoverFrame();
+    armEmbedFrame(frame);
     // Keep the parsed Chrome clone between reveals. Reassigning srcdoc would
     // make the browser parse a fresh document every tab return, which can
     // paint a blank white frame on a slow school Chromebook.
@@ -1163,11 +1230,38 @@ a {
   ensureStyle();
 
   window.addEventListener('message', (event) => {
-    if (!frame || frame.hidden || event.source !== frame.contentWindow) return;
     const type = event.data && event.data.type;
+    if (
+      type === 'malt-embed-arm' &&
+      window.parent !== window &&
+      event.source === window.parent
+    ) {
+      armEmbed();
+      return;
+    }
+    if (
+      type === 'malt-embed-toggle' &&
+      embedArmed &&
+      event.source !== window &&
+      event.source !== window.parent
+    ) {
+      try {
+        window.parent.postMessage({ type: 'malt-embed-toggle' }, '*');
+      } catch {}
+      return;
+    }
+    if (!frame || frame.hidden || event.source !== frame.contentWindow) return;
     if (type === 'malt-fake-reveal') reveal();
     else if (type === 'malt-fake-reload') location.reload();
   });
+
+  // Let an embedding page know it can arm this frame even if its load event
+  // fired before the host attached its listener.
+  if (window.parent !== window) {
+    try {
+      window.parent.postMessage({ type: 'malt-embed-ready' }, '*');
+    } catch {}
+  }
 
   // Keep the gesture working when the cover iframe has not taken focus, the
   // same fallback the launcher uses for its app cover.
