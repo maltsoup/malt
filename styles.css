@@ -57,8 +57,10 @@ body {
   border-radius: 10px;
   background: #1d2025;
   color: var(--text);
+  font: inherit;
   text-align: center;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .app-card:hover {

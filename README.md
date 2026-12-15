@@ -131,11 +131,11 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Meteor**, **Files** and **Geometry Dash**. While the setting is on, the
-app cards stop putting the app path in the browser's link preview/status
-bar (and restore the real `href` when the setting is turned off). Other
-external links, downloads, and Ctrl/Cmd/middle-click keep their normal
-browser behavior. The **← Malt**
+**Meteor**, **Files** and **Geometry Dash**. The app cards stop being links and expose no target URL while the same-URL
+layer is on (their real `href`s return when the setting is turned off), so
+the browser's link preview/status bar and link-blocking extensions do not
+see `/gd/` and the like. Other external links, downloads, and
+Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
 COOP/COEP to the launcher; after that the layer opens immediately. When

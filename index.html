@@ -16,7 +16,7 @@
   <meta name="twitter:description" content="The personal site of Malt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191e'/%3E%3Ctext x='32' y='44' font-family='system-ui,sans-serif' font-size='32' font-weight='700' fill='%23f5f6f8' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
   <script src="/cover.js?v=5"></script>
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script>
     // Pick the likely state before first paint so the page does not jump once
     // Supabase finishes checking the stored session.
@@ -291,32 +291,57 @@
         }
       }
 
-      // While the same-URL layer is on, stop app cards from advertising their
-      // real target URL. The browser status bar and link-inspecting extensions
-      // otherwise see /gd/ (and block or flag it) even though the click stays
-      // on the launcher. Keep the target on the card for the click handler,
-      // and put the real href back as soon as the setting is turned off.
-      function syncSameUrlCards(sameUrl = keepSameUrl()) {
-        for (const card of document.querySelectorAll('a.app-card')) {
+      // While the same-URL layer is on, app cards become plain buttons with
+      // the target kept only in JS memory. The browser status bar and
+      // link-inspecting extensions cannot see /gd/ or /xcloud/, and a click
+      // is not treated as following a link. Turning the setting off restores
+      // real links with their hrefs.
+      const cardTargets = new WeakMap();
+
+      function cardTarget(card) {
+        if (!card) return '';
+        return (
+          cardTargets.get(card) ||
+          card.dataset?.maltHref ||
+          card.getAttribute?.('href') ||
+          ''
+        );
+      }
+
+      function swapSameUrlCard(card, sameUrl) {
+        const target = cardTarget(card);
+        if (!target) return;
+        const next = document.createElement(sameUrl ? 'button' : 'a');
+        for (const attr of card.attributes) {
           if (sameUrl) {
-            if (card.hasAttribute('href')) {
-              if (!card.dataset.maltHref) {
-                card.dataset.maltHref = card.getAttribute('href') || '';
-              }
-              card.removeAttribute('href');
-            }
-            if (card.dataset.maltHref) {
-              card.setAttribute('role', 'link');
-              card.setAttribute('tabindex', '0');
-              card.style.cursor = 'pointer';
-            }
-          } else if (card.dataset.maltHref) {
-            card.setAttribute('href', card.dataset.maltHref);
-            delete card.dataset.maltHref;
-            card.removeAttribute('role');
-            card.removeAttribute('tabindex');
-            card.style.removeProperty('cursor');
+            if (attr.name === 'href' || attr.name === 'role' || attr.name === 'tabindex') continue;
+          } else if (attr.name === 'type' || attr.name === 'role' || attr.name === 'tabindex') {
+            continue;
           }
+          next.setAttribute(attr.name, attr.value);
+        }
+        next.className = 'app-card';
+        if (sameUrl) {
+          next.type = 'button';
+        } else {
+          next.setAttribute('href', target);
+        }
+        while (card.firstChild) next.appendChild(card.firstChild);
+        cardTargets.set(next, target);
+        const hadFocus = document.activeElement === card;
+        card.replaceWith(next);
+        if (hadFocus) {
+          try {
+            next.focus();
+          } catch {}
+        }
+      }
+
+      function syncSameUrlCards(sameUrl = keepSameUrl()) {
+        for (const card of document.querySelectorAll('.app-card')) {
+          const isButton = card.tagName === 'BUTTON';
+          if (sameUrl && !isButton) swapSameUrlCard(card, true);
+          else if (!sameUrl && isButton) swapSameUrlCard(card, false);
         }
       }
 
@@ -616,7 +641,7 @@
       function openCard(card) {
         let url;
         try {
-          url = new URL(card.dataset.maltHref || '', location.href);
+          url = new URL(cardTarget(card), location.href);
         } catch {
           return;
         }
@@ -627,14 +652,14 @@
 
       document.addEventListener('click', (event) => {
         if (event.defaultPrevented) return;
-        const card = event.target.closest?.('a.app-card[data-malt-href]');
+        const card = event.target.closest?.('.app-card');
         if (card && keepSameUrl()) {
           if (event.button !== 0) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey) {
             // Keep normal open-in-new-tab / new-window click modifiers.
             event.preventDefault();
             try {
-              window.open(card.dataset.maltHref, '_blank', 'noopener');
+              window.open(cardTarget(card), '_blank', 'noopener');
             } catch {}
             return;
           }
@@ -670,21 +695,12 @@
 
       document.addEventListener('auxclick', (event) => {
         if (event.button !== 1) return;
-        const card = event.target.closest?.('a.app-card[data-malt-href]');
+        const card = event.target.closest?.('.app-card');
         if (!card || !keepSameUrl()) return;
         event.preventDefault();
         try {
-          window.open(card.dataset.maltHref, '_blank', 'noopener');
+          window.open(cardTarget(card), '_blank', 'noopener');
         } catch {}
-      });
-
-      document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' || event.repeat) return;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const card = event.target.closest?.('a.app-card[data-malt-href]');
-        if (!card || !keepSameUrl()) return;
-        event.preventDefault();
-        openCard(card);
       });
 
       closeButton.addEventListener('click', () => hide());
