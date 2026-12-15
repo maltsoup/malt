@@ -291,6 +291,35 @@
         }
       }
 
+      // While the same-URL layer is on, stop app cards from advertising their
+      // real target URL. The browser status bar and link-inspecting extensions
+      // otherwise see /gd/ (and block or flag it) even though the click stays
+      // on the launcher. Keep the target on the card for the click handler,
+      // and put the real href back as soon as the setting is turned off.
+      function syncSameUrlCards(sameUrl = keepSameUrl()) {
+        for (const card of document.querySelectorAll('a.app-card')) {
+          if (sameUrl) {
+            if (card.hasAttribute('href')) {
+              if (!card.dataset.maltHref) {
+                card.dataset.maltHref = card.getAttribute('href') || '';
+              }
+              card.removeAttribute('href');
+            }
+            if (card.dataset.maltHref) {
+              card.setAttribute('role', 'link');
+              card.setAttribute('tabindex', '0');
+              card.style.cursor = 'pointer';
+            }
+          } else if (card.dataset.maltHref) {
+            card.setAttribute('href', card.dataset.maltHref);
+            delete card.dataset.maltHref;
+            card.removeAttribute('role');
+            card.removeAttribute('tabindex');
+            card.style.removeProperty('cursor');
+          }
+        }
+      }
+
       function fakePrefs() {
         try {
           const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
@@ -582,8 +611,38 @@
           });
       }
 
+      syncSameUrlCards();
+
+      function openCard(card) {
+        let url;
+        try {
+          url = new URL(card.dataset.maltHref || '', location.href);
+        } catch {
+          return;
+        }
+        if (url.origin !== location.origin) return;
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        openTarget(url.pathname + url.search + url.hash);
+      }
+
       document.addEventListener('click', (event) => {
         if (event.defaultPrevented) return;
+        const card = event.target.closest?.('a.app-card[data-malt-href]');
+        if (card && keepSameUrl()) {
+          if (event.button !== 0) return;
+          if (event.metaKey || event.ctrlKey || event.shiftKey) {
+            // Keep normal open-in-new-tab / new-window click modifiers.
+            event.preventDefault();
+            try {
+              window.open(card.dataset.maltHref, '_blank', 'noopener');
+            } catch {}
+            return;
+          }
+          if (event.altKey) return;
+          event.preventDefault();
+          openCard(card);
+          return;
+        }
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest?.('a[href]');
         if (!link) return;
@@ -607,6 +666,25 @@
         if (!keepSameUrl()) return;
         event.preventDefault();
         openTarget(url.pathname + url.search + url.hash);
+      });
+
+      document.addEventListener('auxclick', (event) => {
+        if (event.button !== 1) return;
+        const card = event.target.closest?.('a.app-card[data-malt-href]');
+        if (!card || !keepSameUrl()) return;
+        event.preventDefault();
+        try {
+          window.open(card.dataset.maltHref, '_blank', 'noopener');
+        } catch {}
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.repeat) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const card = event.target.closest?.('a.app-card[data-malt-href]');
+        if (!card || !keepSameUrl()) return;
+        event.preventDefault();
+        openCard(card);
       });
 
       closeButton.addEventListener('click', () => hide());
@@ -666,7 +744,9 @@
       });
 
       window.addEventListener('malt-same-url-change', (event) => {
-        if (event.detail?.sameUrl) return;
+        const sameUrl = !!event.detail?.sameUrl;
+        syncSameUrlCards(sameUrl);
+        if (sameUrl) return;
         if (open || preparing) hide();
         else forgetSession();
       });
