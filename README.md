@@ -23,9 +23,20 @@ Geometry Dash, GTA V and Files.
   original base href loads the game assets from jsDelivr.
 - `gta/index.html` — fake-error entry page for the GTA V web port. It draws
   the Chrome error cover in a shadow root and, after double-Ctrl, injects the
-  upstream game page's styles, markup and script straight into this document
-  (no frames at all), while the service worker proxies the game's `/b/` and
-  `/data/` requests from `fiveplay.lol`.
+  game shell (`gta/shell.html`) straight into this document (no frames at
+  all), while the service worker proxies its `/b/`, `/data/` and
+  `/__chunks/` requests to the mirror at `gta5-87g.pages.dev`.
+- `gta/shell.html` — local copy of the classic GTA V web port page: the
+  upstream markup, styles and module script with the third-party ad tags,
+  the mirror's WebGPU-only startup gate, its help overlay and its
+  service-worker cleanup removed.
+- `chunk-index.js`, `chunk-fetch.js` — the mirror's chunk map (file paths to
+  `/__chunks/<hash>` prefixes) and the `fetch` shim that assembles byte
+  ranges out of 4 MB piece files, because Cloudflare Pages ignores `Range`.
+  The engine worker loads them with `importScripts('/chunk-index.js',
+  '/chunk-fetch.js')`, so they live at the site root.
+- `__support/controller.js`, `__support/touch.js` — optional gamepad and
+  touch-control helpers referenced by the shell.
 - `xcloud/index.html` — fake-error entry page for xCloud. It shows the
   local error page and loads the app into a hidden overlay after double-Ctrl.
 - `xcloud/app.html` — self-hosted copy of the xCloud single-file build from
@@ -245,30 +256,35 @@ or interferes with fullscreen.
 
 The **GTA V** card opens `/gta/`, which uses the same own-cover entry as
 `/xcloud/`: with **Fake NAME NOT RESOLVED** on, it shows the local error page
-and fetches the upstream `https://fiveplay.lol/v1.html` page only after
-double-Ctrl. The game is not framed: its `<style>`, markup and module script
-are injected straight into the `/gta/` document (`#gta-root`), so the page
-contains no iframes or other embedded documents at all. The Chrome error
-cover is rendered into a shadow root above it, so the game's own stylesheet
-cannot restyle the cover and the cover cannot leak styles into the game. No
-game request is made before the reveal, and a same-tab reveal carries over so
-clicking the card from an already-revealed launcher starts the game directly.
+and injects the game only after double-Ctrl. The game is not framed: the
+shell's `<style>`, markup and scripts are injected straight into the `/gta/`
+document (`#gta-root`), so the page contains no iframes or other embedded
+documents at all. The Chrome error cover is rendered into a shadow root above
+it, so the game's own stylesheet cannot restyle the cover and the cover
+cannot leak styles into the game. No game request is made before the reveal,
+and a same-tab reveal carries over so clicking the card from an
+already-revealed launcher starts the game directly.
 
 The upstream engine refuses to start unless it is cross-origin isolated: it
 needs `SharedArrayBuffer`, and a cross-origin frame can never be isolated, no
-matter what headers it sends. The game page is therefore part of this origin,
-and its `/b/` and `/data/` requests are proxied to `fiveplay.lol` by
-the service worker (`sw/routes/main.js`), streaming range responses through
-instead of buffering them. `/gta/` also gets COOP/COEP from the worker, both
-for standalone visits and inside the **Keep same URL** layer, so the game
-keeps working in the launcher frame.
+matter what headers it sends. The game page is therefore part of this origin.
+`fiveplay.lol` is blocked on some networks, so the shell and data are served
+from the Cloudflare Pages mirror `gta5-87g.pages.dev` (same classic build,
+same data manifest): `/b/`, `/data/` and `/__chunks/` are proxied by the
+service worker (`sw/routes/main.js`) to that mirror, with `fiveplay.lol` kept
+as a fallback for `/b/` and `/data/`. The mirror serves large files as 4 MB
+pieces under `/__chunks/<hash>/NNNN.bin`, assembled into byte ranges by
+`chunk-fetch.js`; the proxy streams the pieces through instead of buffering
+them. `/gta/` also gets COOP/COEP from the worker, both for standalone visits
+and inside the **Keep same URL** layer, so the game keeps working in the
+launcher frame.
 
-The upstream page carries third-party ad tags (`quge5.com`, `alwingulla.com`).
-They would run with this origin's storage and session, so the entry page
-strips them before the markup is used. The game still downloads its own
-build and assets from `fiveplay.lol`; hosting the game data here is not
-practical (the engine streams the multi-gigabyte RPF archive chunks it
-needs).
+The mirror has no ads; the shell is still passed through `stripAds` before
+injection. The mirror's own WebGPU-only startup check and its code that
+unregisters all service workers on the origin are removed from the local
+shell (unregistering would take down this site's proxy). The game still
+downloads its build and assets from the mirror; hosting the 21 GB data set
+here is not practical.
 
 ## Meteor
 

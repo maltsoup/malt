@@ -1,7 +1,11 @@
 /* global workbox, bootStrapFSReady, idbKeyval, cacheenabled, opfs, filerfs, opfssh, filersh, serveFile, corsheaders */
 
-// Where the GTA V web port's own build lives. Its page loads everything from
-// /b/ and /data/ on its origin, so those paths are proxied from here.
+// Where the GTA V web port's own build is mirrored. Its page loads
+// everything from /b/, /data/ and (on the Pages mirror) /__chunks/ on its
+// origin, so those paths are proxied from here. The mirror stores the big
+// files as 4 MB pieces because Cloudflare Pages ignores Range; the original
+// fiveplay.lol host is kept as a fallback for /b/ and /data/.
+const GTA_MIRROR = "https://gta5-87g.pages.dev/";
 const GTA_UPSTREAM = "https://fiveplay.lol/";
 
 async function isolationResponse(response) {
@@ -103,9 +107,9 @@ workbox.routing.registerRoute(
 	"GET",
 );
 
-// The GTA entry page runs the upstream web port as a same-origin frame, and
-// the game needs SharedArrayBuffer. A standalone visit must be cross-origin
-// isolated too, so add COOP/COEP on every navigation to that entry.
+// The GTA entry page runs the web port in its own document, and the game
+// needs SharedArrayBuffer. A standalone visit must be cross-origin isolated
+// too, so add COOP/COEP on every navigation to that entry.
 workbox.routing.registerRoute(
 	({ url, request }) =>
 		url.origin === self.location.origin &&
@@ -197,62 +201,79 @@ workbox.routing.registerRoute(
 	"GET",
 );
 
-// GTA V web port: the upstream page requests its loader, engine, shaders and
-// streamed game data from /b/ and /data/ on its own origin. Proxy those paths
-// to the upstream build so the game runs on this origin; a cross-origin frame
-// can never be cross-origin isolated, and the engine needs SharedArrayBuffer.
-// Range requests are forwarded and streamed back rather than buffered.
+// GTA V web port: the game shell (gta/shell.html) requests its loader,
+// engine, shaders and streamed game data from /b/, /data/ and /__chunks/ on
+// this origin. Proxy those paths to the mirror so the game runs here; a
+// cross-origin frame can never be cross-origin isolated, and the engine
+// needs SharedArrayBuffer. Range requests are forwarded and streamed back
+// rather than buffered, and the next origin is tried if one fails.
 workbox.routing.registerRoute(
 	({ url, request }) =>
 		url.origin === self.location.origin &&
 		request.method === "GET" &&
 		request.mode !== "navigate" &&
-		(url.pathname.startsWith("/b/") || url.pathname.startsWith("/data/")),
+		(url.pathname.startsWith("/b/") ||
+			url.pathname.startsWith("/data/") ||
+			url.pathname.startsWith("/__chunks/")),
 	async ({ request, url }) => {
-		const target = new URL(url.pathname + url.search, GTA_UPSTREAM);
+		const origins = url.pathname.startsWith("/__chunks/")
+			? [GTA_MIRROR]
+			: [GTA_MIRROR, GTA_UPSTREAM];
 		const headers = new Headers();
 		headers.set("accept", request.headers.get("accept") || "*/*");
 		const range = request.headers.get("range");
 		if (range) headers.set("range", range);
-		try {
-			const response = await fetch(target.href, {
-				headers,
-				credentials: "omit",
-				redirect: "follow",
-				cache: "no-store",
-			});
-			const out = new Headers();
-			for (const name of [
-				"content-type",
-				"accept-ranges",
-				"content-range",
-				"etag",
-				"last-modified",
-			]) {
-				const value = response.headers.get(name);
-				if (value) out.set(name, value);
+		let response = null;
+		for (const origin of origins) {
+			const target = new URL(url.pathname + url.search, origin);
+			try {
+				const attempt = await fetch(target.href, {
+					headers,
+					credentials: "omit",
+					redirect: "follow",
+					cache: "no-store",
+				});
+				if (attempt.ok) {
+					response = attempt;
+					break;
+				}
+				// A missing piece on the mirror is not a reason to try fiveplay.
+				await attempt.body?.cancel();
+			} catch (e) {
+				console.debug("GTA-SW: could not reach", target.href, e);
 			}
-			// The body has already been decoded, so the upstream length/encoding
-			// would be wrong here (wrong lengths break wasm streaming).
-			out.set("cache-control", "no-store");
-			// Worker script loads are COEP-checked even on this origin; opt the
-			// response in fully like the unkernel route does, or the engine
-			// worker is blocked with ERR_BLOCKED_BY_RESPONSE.
-			out.set("cross-origin-embedder-policy", "require-corp");
-			out.set("cross-origin-resource-policy", "same-origin");
-			out.set("access-control-allow-origin", "*");
-			return new Response(response.body, {
-				status: response.status,
-				statusText: response.statusText,
-				headers: out,
-			});
-		} catch (e) {
-			console.debug("GTA-SW: could not proxy", url.pathname, e);
+		}
+		if (!response) {
 			return new Response("", {
 				status: 502,
 				headers: corsheaders,
 			});
 		}
+		const out = new Headers();
+		for (const name of [
+			"content-type",
+			"accept-ranges",
+			"content-range",
+			"etag",
+			"last-modified",
+		]) {
+			const value = response.headers.get(name);
+			if (value) out.set(name, value);
+		}
+		// The body has already been decoded, so the upstream length/encoding
+		// would be wrong here (wrong lengths break wasm streaming).
+		out.set("cache-control", "no-store");
+		// Worker script loads are COEP-checked even on this origin; opt the
+		// response in fully like the unkernel route does, or the engine
+		// worker is blocked with ERR_BLOCKED_BY_RESPONSE.
+		out.set("cross-origin-embedder-policy", "require-corp");
+		out.set("cross-origin-resource-policy", "same-origin");
+		out.set("access-control-allow-origin", "*");
+		return new Response(response.body, {
+			status: response.status,
+			statusText: response.statusText,
+			headers: out,
+		});
 	},
 	"GET",
 );
@@ -267,7 +288,7 @@ workbox.routing.registerRoute(
 		!/\/(?:bundle\.css|lib\/AliceWM\.js|lib\/coreapps\/ExternalApp\.js)$/.test(
 			url.pathname,
 		) &&
-		!/^\/(?:$|index\.html$|fake-error\.html$|cover\.js$|anura(?:\/|$)|unkernel\/|meteor\/|gd\/|xcloud\/|gta\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
+		!/^\/(?:$|index\.html$|fake-error\.html$|cover\.js$|anura(?:\/|$)|unkernel\/|meteor\/|gd\/|xcloud\/|gta\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|chunk-index\.js$|chunk-fetch\.js$|__support\/|__chunks\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),
 	async (event) => {

@@ -137,10 +137,13 @@
   // neither change the cover nor be changed by it.
   const coverRoot = cover.attachShadow({ mode: 'open' });
 
-  // The game's own page. Everything it loads is rooted at /b/ and /data/ on
-  // this origin: the service worker proxies those paths to the upstream
-  // build, so the game runs same-origin here and keeps SharedArrayBuffer.
-  const APP_URL = 'https://fiveplay.lol/v1.html';
+  // The game shell is stored in this repo (gta/shell.html): the classic v1
+  // page with the third-party ad tags and the mirror's own helpers removed,
+  // plus the chunked-data shim that lets a Range-less host serve the engine's
+  // byte ranges. The service worker proxies its /b/, /data/ and /__chunks/
+  // requests to the mirror, so the game runs same-origin here and keeps
+  // SharedArrayBuffer.
+  const APP_URL = '/gta/shell.html?v=1';
   const fakeEnabled = (() => {
     try {
       return localStorage.getItem('malt-fake-error') === '1';
@@ -297,9 +300,28 @@
     });
   }
 
-  // Copy the upstream page into this document: its styles into the head,
-  // its markup into #gta-root, then its scripts, so the engine finds its
-  // canvas and loading screen exactly where it expects them.
+  // Copy the game shell into this document: its styles into the head, its
+  // markup into #gta-root, then its scripts in order, so the engine finds
+  // its canvas and loading screen exactly where it expects them. External
+  // scripts are awaited one by one to keep the order the page relies on
+  // (chunk-index before chunk-fetch before the module).
+  function loadScriptNode(node) {
+    return new Promise((resolve) => {
+      const el = document.createElement('script');
+      for (const attr of node.attributes) el.setAttribute(attr.name, attr.value);
+      const isModule = (el.getAttribute('type') || '').toLowerCase() === 'module';
+      if (el.hasAttribute('src') && !isModule) {
+        el.addEventListener('load', resolve, { once: true });
+        el.addEventListener('error', resolve, { once: true });
+        document.body.appendChild(el);
+      } else {
+        el.textContent = node.textContent;
+        document.body.appendChild(el);
+        resolve();
+      }
+    });
+  }
+
   function injectGame(html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     for (const style of doc.querySelectorAll('head style')) {
@@ -309,6 +331,7 @@
       document.head.appendChild(el);
     }
     const scripts = [];
+    for (const node of doc.querySelectorAll('head script')) scripts.push(node);
     for (const node of Array.from(doc.body.childNodes)) {
       if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'SCRIPT') {
         scripts.push(node);
@@ -317,12 +340,10 @@
       root.appendChild(document.importNode(node, true));
     }
     root.hidden = false;
-    for (const node of scripts) {
-      const el = document.createElement('script');
-      for (const attr of node.attributes) el.setAttribute(attr.name, attr.value);
-      el.textContent = node.textContent;
-      document.body.appendChild(el);
-    }
+    return scripts.reduce(
+      (chain, node) => chain.then(() => loadScriptNode(node)),
+      Promise.resolve(),
+    );
   }
 
   function focusGame() {
@@ -395,8 +416,8 @@
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.text();
       })
-      .then((html) => {
-        injectGame(stripAds(html));
+      .then((html) => injectGame(stripAds(html)))
+      .then(() => {
         loaded = true;
         loading = false;
         status.classList.remove('visible');
