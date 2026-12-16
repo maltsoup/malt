@@ -1,12 +1,137 @@
 /* global workbox, bootStrapFSReady, idbKeyval, cacheenabled, opfs, filerfs, opfssh, filersh, serveFile, corsheaders */
 
-// Where the GTA V web port's own build is mirrored. Its page loads
-// everything from /b/, /data/ and (on the Pages mirror) /__chunks/ on its
-// origin, so those paths are proxied from here. The mirror stores the big
-// files as 4 MB pieces because Cloudflare Pages ignores Range; the original
-// fiveplay.lol host is kept as a fallback for /b/ and /data/.
-const GTA_MIRROR = "https://gta5-87g.pages.dev/";
+// Where the GTA V web port's own build lives. Its page loads everything from
+// /b/ and /data/ on its origin. Those requests are fetched from fiveplay.lol
+// through the freewisp.org Wisp relay, because the user's network may block
+// fiveplay.lol directly.
 const GTA_UPSTREAM = "https://fiveplay.lol/";
+
+// A service worker has no WebSocket API, so the /gta/ page runs libcurl's Wisp
+// transport in a dedicated worker and registers a MessagePort here. The
+// service worker relays each /b/ or /data/ request over that port.
+let gtaPort = null;
+let gtaSeq = 0;
+const gtaPending = new Map();
+const gtaPortWaiters = [];
+let gtaPortRequest = null;
+
+function notifyGtaPortWaiters() {
+	const waiters = gtaPortWaiters.splice(0);
+	for (const waiter of waiters) waiter();
+}
+
+function attachGtaPort(port) {
+	if (gtaPort) {
+		try {
+			gtaPort.close();
+		} catch {}
+	}
+	// Any requests waiting on the previous port can no longer complete.
+	for (const pending of gtaPending.values()) {
+		clearTimeout(pending.timer);
+		pending.reject(new Error("GTA proxy port replaced"));
+	}
+	gtaPending.clear();
+	gtaPort = port;
+	port.onmessage = (event) => {
+		const msg = event.data || {};
+		if (msg.type !== "response") return;
+		const pending = gtaPending.get(msg.id);
+		if (!pending) return;
+		gtaPending.delete(msg.id);
+		clearTimeout(pending.timer);
+		if (msg.ok) pending.resolve(msg);
+		else pending.reject(new Error(msg.error || "GTA proxy fetch failed"));
+	};
+	port.onmessageerror = () => {
+		for (const pending of gtaPending.values()) {
+			clearTimeout(pending.timer);
+			pending.reject(new Error("GTA proxy port error"));
+		}
+		gtaPending.clear();
+	};
+	port.start();
+	port.postMessage({ type: "connected" });
+	notifyGtaPortWaiters();
+}
+
+self.addEventListener("message", (event) => {
+	if (event.data && event.data.type === "$gta$transport") {
+		const port = event.ports && event.ports[0];
+		if (port) attachGtaPort(port);
+	}
+});
+
+function requestGtaPort() {
+	if (gtaPort) return Promise.resolve(gtaPort);
+	if (!gtaPortRequest) {
+		gtaPortRequest = (async () => {
+			const clients = await self.clients.matchAll({
+				type: "window",
+				includeUncontrolled: true,
+			});
+			for (const client of clients) {
+				try {
+					const url = new URL(client.url);
+					if (
+						url.origin === self.location.origin &&
+						(url.pathname === "/gta" ||
+							url.pathname === "/gta/" ||
+							url.pathname === "/gta/index.html")
+					) {
+						client.postMessage({ type: "$gta$port-request" });
+					}
+				} catch {}
+			}
+			if (gtaPort) return gtaPort;
+			return await new Promise((resolve) => {
+				let timer = 0;
+				const waiter = () => {
+					clearTimeout(timer);
+					resolve(gtaPort);
+				};
+				gtaPortWaiters.push(waiter);
+				timer = setTimeout(() => {
+					const index = gtaPortWaiters.indexOf(waiter);
+					if (index >= 0) gtaPortWaiters.splice(index, 1);
+					resolve(gtaPort);
+				}, 10000);
+			});
+		})().finally(() => {
+			gtaPortRequest = null;
+		});
+	}
+	return gtaPortRequest;
+}
+
+async function gtaProxyFetch(target, request) {
+	const port = await requestGtaPort();
+	if (!port) throw new Error("GTA proxy transport is not connected");
+	const headers = { accept: request.headers.get("accept") || "*/*" };
+	const range = request.headers.get("range");
+	if (range) headers.range = range;
+	const id = ++gtaSeq;
+	return await new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			gtaPending.delete(id);
+			reject(new Error("GTA proxy fetch timed out"));
+		}, 300000);
+		gtaPending.set(id, { resolve, reject, timer });
+		try {
+			port.postMessage({
+				type: "fetch",
+				id,
+				url: target,
+				method: request.method || "GET",
+				headers,
+			});
+		} catch (e) {
+			clearTimeout(timer);
+			gtaPending.delete(id);
+			reject(e);
+		}
+	});
+}
 
 async function isolationResponse(response) {
 	const headers = new Headers(response.headers);
@@ -201,53 +326,35 @@ workbox.routing.registerRoute(
 	"GET",
 );
 
-// GTA V web port: the game shell (gta/shell.html) requests its loader,
-// engine, shaders and streamed game data from /b/, /data/ and /__chunks/ on
-// this origin. Proxy those paths to the mirror so the game runs here; a
-// cross-origin frame can never be cross-origin isolated, and the engine
-// needs SharedArrayBuffer. Range requests are forwarded and streamed back
-// rather than buffered, and the next origin is tried if one fails.
+// GTA V web port: the original page loads its loader, engine, shaders and
+// streamed game data from /b/ and /data/ on this origin. Fetch those paths
+// from fiveplay.lol through the freewisp.org Wisp relay so the game runs
+// same-origin here even when fiveplay.lol is blocked on the local network.
+// Range requests are forwarded and the returned bytes keep their 206 status.
 workbox.routing.registerRoute(
 	({ url, request }) =>
 		url.origin === self.location.origin &&
 		request.method === "GET" &&
 		request.mode !== "navigate" &&
-		(url.pathname.startsWith("/b/") ||
-			url.pathname.startsWith("/data/") ||
-			url.pathname.startsWith("/__chunks/")),
+		(url.pathname.startsWith("/b/") || url.pathname.startsWith("/data/")),
 	async ({ request, url }) => {
-		const origins = url.pathname.startsWith("/__chunks/")
-			? [GTA_MIRROR]
-			: [GTA_MIRROR, GTA_UPSTREAM];
-		const headers = new Headers();
-		headers.set("accept", request.headers.get("accept") || "*/*");
-		const range = request.headers.get("range");
-		if (range) headers.set("range", range);
-		let response = null;
-		for (const origin of origins) {
-			const target = new URL(url.pathname + url.search, origin);
-			try {
-				const attempt = await fetch(target.href, {
-					headers,
-					credentials: "omit",
-					redirect: "follow",
-					cache: "no-store",
-				});
-				if (attempt.ok) {
-					response = attempt;
-					break;
-				}
-				// A missing piece on the mirror is not a reason to try fiveplay.
-				await attempt.body?.cancel();
-			} catch (e) {
-				console.debug("GTA-SW: could not reach", target.href, e);
-			}
-		}
-		if (!response) {
+		const target = new URL(url.pathname + url.search, GTA_UPSTREAM);
+		let result;
+		try {
+			result = await gtaProxyFetch(target.href, request);
+		} catch (e) {
+			console.debug("GTA-SW: Wisp proxy request failed", target.href, e);
 			return new Response("", {
 				status: 502,
 				headers: corsheaders,
 			});
+		}
+		const source = new Headers();
+		for (const pair of result.headers || []) {
+			if (!Array.isArray(pair) || pair.length < 2) continue;
+			try {
+				source.append(pair[0], pair[1]);
+			} catch {}
 		}
 		const out = new Headers();
 		for (const name of [
@@ -256,12 +363,17 @@ workbox.routing.registerRoute(
 			"content-range",
 			"etag",
 			"last-modified",
+			"x-uncompressed-length",
 		]) {
-			const value = response.headers.get(name);
+			const value = source.get(name);
 			if (value) out.set(name, value);
+		}
+		if (result.body && typeof result.body.byteLength === "number") {
+			out.set("content-length", String(result.body.byteLength));
 		}
 		// The body has already been decoded, so the upstream length/encoding
 		// would be wrong here (wrong lengths break wasm streaming).
+		out.delete("content-encoding");
 		out.set("cache-control", "no-store");
 		// Worker script loads are COEP-checked even on this origin; opt the
 		// response in fully like the unkernel route does, or the engine
@@ -269,11 +381,41 @@ workbox.routing.registerRoute(
 		out.set("cross-origin-embedder-policy", "require-corp");
 		out.set("cross-origin-resource-policy", "same-origin");
 		out.set("access-control-allow-origin", "*");
-		return new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
+		return new Response(result.body, {
+			status: result.status || 200,
+			statusText: result.statusText || "",
 			headers: out,
 		});
+	},
+	"GET",
+);
+
+// The /gta/ page's Wisp transport worker is loaded from a cross-origin
+// isolated document, so it needs the COEP/CORP headers as well. The entry HTML
+// itself is handled above.
+workbox.routing.registerRoute(
+	({ url, request }) =>
+		url.origin === self.location.origin &&
+		request.method === "GET" &&
+		url.pathname === "/gta/proxy-worker.js",
+	async ({ request }) => {
+		try {
+			const response = await fetch(request, { cache: "no-store" });
+			const headers = new Headers(response.headers);
+			headers.delete("content-encoding");
+			headers.delete("content-length");
+			headers.set("cache-control", "no-store");
+			headers.set("cross-origin-embedder-policy", "require-corp");
+			headers.set("cross-origin-resource-policy", "same-origin");
+			headers.set("access-control-allow-origin", "*");
+			return new Response(await response.arrayBuffer(), {
+				status: response.status,
+				statusText: response.statusText,
+				headers,
+			});
+		} catch (e) {
+			return new Response("", { status: 502, headers: corsheaders });
+		}
 	},
 	"GET",
 );
@@ -288,7 +430,7 @@ workbox.routing.registerRoute(
 		!/\/(?:bundle\.css|lib\/AliceWM\.js|lib\/coreapps\/ExternalApp\.js)$/.test(
 			url.pathname,
 		) &&
-		!/^\/(?:$|index\.html$|fake-error\.html$|cover\.js$|anura(?:\/|$)|unkernel\/|meteor\/|gd\/|xcloud\/|gta\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|chunk-index\.js$|chunk-fetch\.js$|__support\/|__chunks\/|CNAME$|\.nojekyll$)/.test(
+		!/^\/(?:$|index\.html$|fake-error\.html$|cover\.js$|anura(?:\/|$)|unkernel\/|meteor\/|gd\/|xcloud\/|gta\/|files\.html$|files\.js$|styles\.css$|auth(?:-client)?\.js$|gate\.js$|vendor\/|CNAME$|\.nojekyll$)/.test(
 			url.pathname,
 		),
 	async (event) => {

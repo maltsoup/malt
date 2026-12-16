@@ -137,13 +137,11 @@
   // neither change the cover nor be changed by it.
   const coverRoot = cover.attachShadow({ mode: 'open' });
 
-  // The game shell is stored in this repo (gta/shell.html): the classic v1
-  // page with the third-party ad tags and the mirror's own helpers removed,
-  // plus the chunked-data shim that lets a Range-less host serve the engine's
-  // byte ranges. The service worker proxies its /b/, /data/ and /__chunks/
-  // requests to the mirror, so the game runs same-origin here and keeps
-  // SharedArrayBuffer.
-  const APP_URL = '/gta/shell.html?v=1';
+  // The original game page, fetched from fiveplay.lol through the
+  // freewisp.org Wisp relay. Its /b/ and /data/ requests are proxied by the
+  // service worker through the same relay, so the game runs same-origin here
+  // and keeps SharedArrayBuffer even when fiveplay.lol is blocked locally.
+  const GAME_URL = 'https://fiveplay.lol/v1.html';
   const fakeEnabled = (() => {
     try {
       return localStorage.getItem('malt-fake-error') === '1';
@@ -154,16 +152,25 @@
   const FAKE_REVEALED_KEY = 'malt-fake-revealed';
   const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
 
-  // The upstream page carries third-party ad tags. They would run with this
+  // The upstream page carries third-party ad tags, and Cloudflare may append
+  // its analytics beacon to the Wisp response. They would run with this
   // origin's storage and session, so drop them before the markup is used.
   function stripAds(html) {
     return html
+      .replace(
+        /<meta\b[^>]*\bname\s*=\s*["']monetag["'][^>]*>\s*/gi,
+        '',
+      )
       .replace(
         /<script\b[^>]*\bsrc\s*=\s*["'][^"']*(?:quge5\.com|alwingulla\.com)[^"']*["'][^>]*>\s*<\/script>/gi,
         '',
       )
       .replace(
         /<script\b[^>]*>[\s\S]*?alwingulla\.com[\s\S]*?<\/script>/gi,
+        '',
+      )
+      .replace(
+        /<script\b[^>]*\bsrc\s*=\s*["'][^"']*cloudflareinsights\.com[^"']*["'][^>]*>\s*<\/script>/gi,
         '',
       );
   }
@@ -300,17 +307,15 @@
     });
   }
 
-  // Copy the game shell into this document: its styles into the head, its
-  // markup into #gta-root, then its scripts in order, so the engine finds
-  // its canvas and loading screen exactly where it expects them. External
-  // scripts are awaited one by one to keep the order the page relies on
-  // (chunk-index before chunk-fetch before the module).
+  // Copy the upstream game page into this document: its styles into the
+  // head, its markup into #gta-root, then its scripts in order, so the engine
+  // finds its canvas and loading screen exactly where it expects them.
+  // External scripts are awaited one by one before later scripts run.
   function loadScriptNode(node) {
     return new Promise((resolve) => {
       const el = document.createElement('script');
       for (const attr of node.attributes) el.setAttribute(attr.name, attr.value);
-      const isModule = (el.getAttribute('type') || '').toLowerCase() === 'module';
-      if (el.hasAttribute('src') && !isModule) {
+      if (el.hasAttribute('src')) {
         el.addEventListener('load', resolve, { once: true });
         el.addEventListener('error', resolve, { once: true });
         document.body.appendChild(el);
@@ -405,16 +410,136 @@
     });
   }
 
+  // The Wisp relay (freewisp.org) lives in a dedicated worker because service
+  // workers cannot open WebSockets. It fetches the original fiveplay.lol page
+  // and assets with libcurl.js; the service worker forwards the game's /b/ and
+  // /data/ requests here over a MessagePort.
+  let proxyWorker = null;
+  let proxySeq = 0;
+  const proxyPending = new Map();
+  let swPort = null;
+
+  function ensureProxyWorker() {
+    if (proxyWorker) return proxyWorker;
+    proxyWorker = new Worker('/gta/proxy-worker.js?v=1', { type: 'module' });
+    proxyWorker.addEventListener('message', (event) => {
+      const msg = event.data || {};
+      if (!msg.id) return;
+      const pending = proxyPending.get(msg.id);
+      if (!pending) return;
+      proxyPending.delete(msg.id);
+      clearTimeout(pending.timer);
+      if (msg.ok) pending.resolve(msg);
+      else pending.reject(new Error(msg.error || 'proxy fetch failed'));
+    });
+    proxyWorker.addEventListener('error', () => {
+      for (const pending of proxyPending.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error('proxy worker failed'));
+      }
+      proxyPending.clear();
+      proxyWorker = null;
+    });
+    return proxyWorker;
+  }
+
+  function proxyFetch(url, headers = {}, timeoutMs = 300000) {
+    const worker = ensureProxyWorker();
+    return new Promise((resolve, reject) => {
+      const id = ++proxySeq;
+      const timer = setTimeout(() => {
+        proxyPending.delete(id);
+        reject(new Error('proxy fetch timed out'));
+      }, timeoutMs);
+      proxyPending.set(id, { resolve, reject, timer });
+      worker.postMessage({ id, type: 'fetch', url, headers });
+    });
+  }
+
+  function linkServiceWorker() {
+    const controller =
+      'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    if (!controller) return Promise.resolve();
+    if (swPort) {
+      try {
+        swPort.close();
+      } catch {}
+      swPort = null;
+    }
+    const channel = new MessageChannel();
+    const port = channel.port1;
+    swPort = port;
+    return new Promise((resolve) => {
+      let connected = false;
+      const markConnected = () => {
+        if (connected) return;
+        connected = true;
+        resolve();
+      };
+      port.onmessage = async (event) => {
+        const msg = event.data || {};
+        if (msg.type === 'connected') {
+          markConnected();
+          return;
+        }
+        if (msg.type !== 'fetch') return;
+        try {
+          const result = await proxyFetch(msg.url, msg.headers || {});
+          port.postMessage(
+            {
+              type: 'response',
+              id: msg.id,
+              ok: true,
+              status: result.status,
+              statusText: result.statusText,
+              headers: result.headers,
+              body: result.body,
+            },
+            [result.body],
+          );
+        } catch (e) {
+          port.postMessage({
+            type: 'response',
+            id: msg.id,
+            ok: false,
+            error: e && e.message ? e.message : String(e),
+          });
+        }
+      };
+      port.start();
+      controller.postMessage({ type: '$gta$transport' }, [channel.port2]);
+      setTimeout(markConnected, 2000);
+    });
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (
+        event.data &&
+        event.data.type === '$gta$port-request' &&
+        proxyWorker
+      ) {
+        linkServiceWorker();
+      }
+    });
+  }
+
   function startApp() {
     status.textContent = 'Starting GTA V…';
     status.classList.add('visible');
     // Wait for the worker if this page loaded before it took control: without
     // it the game's /b/ and /data/ requests would 404 and it would never start.
     whenProxied()
-      .then(() => fetch(APP_URL, { credentials: 'omit', cache: 'no-store' }))
-      .then((response) => {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.text();
+      .then(async () => {
+        ensureProxyWorker();
+        await linkServiceWorker();
+        return proxyFetch(GAME_URL, { accept: 'text/html,*/*' });
+      })
+      .then((result) => {
+        if (result.status < 200 || result.status >= 300) {
+          throw new Error('HTTP ' + result.status);
+        }
+        return new TextDecoder().decode(new Uint8Array(result.body));
       })
       .then((html) => injectGame(stripAds(html)))
       .then(() => {

@@ -22,21 +22,16 @@ Geometry Dash, GTA V and Files.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
   original base href loads the game assets from jsDelivr.
 - `gta/index.html` — fake-error entry page for the GTA V web port. It draws
-  the Chrome error cover in a shadow root and, after double-Ctrl, injects the
-  game shell (`gta/shell.html`) straight into this document (no frames at
-  all), while the service worker proxies its `/b/`, `/data/` and
-  `/__chunks/` requests to the mirror at `gta5-87g.pages.dev`.
-- `gta/shell.html` — local copy of the classic GTA V web port page: the
-  upstream markup, styles and module script with the third-party ad tags,
-  the mirror's WebGPU-only startup gate, its help overlay and its
-  service-worker cleanup removed.
-- `chunk-index.js`, `chunk-fetch.js` — the mirror's chunk map (file paths to
-  `/__chunks/<hash>` prefixes) and the `fetch` shim that assembles byte
-  ranges out of 4 MB piece files, because Cloudflare Pages ignores `Range`.
-  The engine worker loads them with `importScripts('/chunk-index.js',
-  '/chunk-fetch.js')`, so they live at the site root.
-- `__support/controller.js`, `__support/touch.js` — optional gamepad and
-  touch-control helpers referenced by the shell.
+  the Chrome error cover in a shadow root and, after double-Ctrl, fetches the
+  original `https://fiveplay.lol/v1.html` through the Wisp proxy and injects
+  its styles, markup and scripts straight into this document (no frames at
+  all). The service worker proxies its `/b/` and `/data/` requests to
+  `fiveplay.lol` through the same Wisp relay.
+- `gta/proxy-worker.js` — dedicated module worker for the `/gta/` page. It
+  loads libcurl.js (`libs/libcurl/`) and keeps an `HTTPSession` over
+  `wss://wisp.freewisp.org/`, relaying the service worker's `/b/` and
+  `/data/` fetches over a MessagePort because service workers cannot open
+  WebSockets themselves.
 - `xcloud/index.html` — fake-error entry page for xCloud. It shows the
   local error page and loads the app into a hidden overlay after double-Ctrl.
 - `xcloud/app.html` — self-hosted copy of the xCloud single-file build from
@@ -268,23 +263,27 @@ already-revealed launcher starts the game directly.
 The upstream engine refuses to start unless it is cross-origin isolated: it
 needs `SharedArrayBuffer`, and a cross-origin frame can never be isolated, no
 matter what headers it sends. The game page is therefore part of this origin.
-`fiveplay.lol` is blocked on some networks, so the shell and data are served
-from the Cloudflare Pages mirror `gta5-87g.pages.dev` (same classic build,
-same data manifest): `/b/`, `/data/` and `/__chunks/` are proxied by the
-service worker (`sw/routes/main.js`) to that mirror, with `fiveplay.lol` kept
-as a fallback for `/b/` and `/data/`. The mirror serves large files as 4 MB
-pieces under `/__chunks/<hash>/NNNN.bin`, assembled into byte ranges by
-`chunk-fetch.js`; the proxy streams the pieces through instead of buffering
-them. `/gta/` also gets COOP/COEP from the worker, both for standalone visits
-and inside the **Keep same URL** layer, so the game keeps working in the
-launcher frame.
+`fiveplay.lol` is blocked on some networks, so the page and its assets are
+fetched through the [freewisp.org](https://freewisp.org/) Wisp relay at
+`wss://wisp.freewisp.org/` using the bundled libcurl.js build. The service
+worker cannot open a WebSocket, so `/gta/index.html` starts
+`gta/proxy-worker.js` (a dedicated module worker running libcurl.js's
+`HTTPSession` over Wisp) and registers a MessagePort with the worker. The
+worker uses that port to fetch the upstream `v1.html` page before injection,
+and to relay the game's `/b/` and `/data/` requests from the service worker
+(`sw/routes/main.js`) to `fiveplay.lol`; status, headers and byte ranges
+(including `206 Partial Content`) are preserved, so the game runs same-origin
+here even when `fiveplay.lol` is unreachable directly. `/gta/`, the proxy
+worker script, and `/b/` and `/data/` responses all carry COOP/COEP/CORP
+headers, both for standalone visits and inside the **Keep same URL** layer,
+so the game keeps working in the launcher frame.
 
-The mirror has no ads; the shell is still passed through `stripAds` before
-injection. The mirror's own WebGPU-only startup check and its code that
-unregisters all service workers on the origin are removed from the local
-shell (unregistering would take down this site's proxy). The game still
-downloads its build and assets from the mirror; hosting the 21 GB data set
-here is not practical.
+The upstream page's third-party ad tags and Cloudflare's injected analytics
+beacon are stripped by `stripAds` before injection. The game still downloads
+its own build and streamed data from `fiveplay.lol` (and its CDN) through the
+Wisp relay; nothing from the game is mirrored locally, and hosting the large
+data set here is not practical. The public freewisp relay caps transfer per
+session, so a long session may need a reload if it hits the cap.
 
 ## Meteor
 

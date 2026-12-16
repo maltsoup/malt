@@ -33,7 +33,7 @@ importScripts(
 	"/sw/routes/dav.js?v=5",
 	"/sw/routes/filepicker.js",
 	"/sw/routes/proxy.js",
-	"/sw/routes/main.js?v=27",
+	"/sw/routes/main.js?v=29",
 );
 
 // A new worker must not keep serving the previous build's files from Filer's
