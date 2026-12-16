@@ -6,6 +6,111 @@
 // fiveplay.lol directly.
 const GTA_UPSTREAM = "https://fiveplay.lol/";
 
+// The game's large assets are mirrored in a public Hugging Face dataset, like
+// the GTA VI media site. /b/ and /data/ map straight onto paths in the
+// dataset. A missing file or a Hugging Face hiccup falls back to the Wisp
+// relay below, so a partial upload or an unavailable mirror never blocks it.
+const GTA_HF_BASE =
+	"https://huggingface.co/datasets/maltsoup/gta5webport-assets/resolve/main/";
+const GTA_HF_TIMEOUT = 30000;
+const gtaHfMisses = new Set();
+// Hugging Face stores many dataset files as text/plain, but module and
+// classic workers reject scripts unless they are served with a JavaScript
+// MIME type. Map the game's file types explicitly so the engine loads the
+// same way it does from fiveplay.lol.
+const GTA_MIME_TYPES = {
+	js: "application/javascript; charset=utf-8",
+	mjs: "application/javascript; charset=utf-8",
+	wasm: "application/wasm",
+	json: "application/json; charset=utf-8",
+	html: "text/html; charset=utf-8",
+	htm: "text/html; charset=utf-8",
+	css: "text/css; charset=utf-8",
+	wgsl: "text/plain; charset=utf-8",
+	webp: "image/webp",
+	png: "image/png",
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	svg: "image/svg+xml",
+	woff: "font/woff",
+	woff2: "font/woff2",
+	mp3: "audio/mpeg",
+	ogg: "audio/ogg",
+	mp4: "video/mp4",
+	webm: "video/webm",
+};
+
+async function gtaHfFetch(url, request) {
+	if (gtaHfMisses.has(url.pathname)) return null;
+	const target = GTA_HF_BASE + url.pathname.replace(/^\/+/, "");
+	const headers = new Headers();
+	for (const name of ["range", "if-range", "accept"]) {
+		const value = request.headers.get(name);
+		if (value) headers.set(name, value);
+	}
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), GTA_HF_TIMEOUT);
+	let response;
+	try {
+		response = await fetch(target, {
+			method: "GET",
+			headers,
+			mode: "cors",
+			credentials: "omit",
+			redirect: "follow",
+			cache: "default",
+			signal: controller.signal,
+		});
+	} catch (e) {
+		clearTimeout(timer);
+		return null;
+	}
+	clearTimeout(timer);
+	if (!response.ok && response.status !== 416) {
+		if (response.status === 404 || response.status === 403) {
+			gtaHfMisses.add(url.pathname);
+		}
+		try {
+			await response.body?.cancel();
+		} catch {}
+		return null;
+	}
+	const out = new Headers();
+	for (const name of [
+		"content-type",
+		"accept-ranges",
+		"content-range",
+		"etag",
+		"last-modified",
+		"cache-control",
+		"expires",
+	]) {
+		const value = response.headers.get(name);
+		if (value) out.set(name, value);
+	}
+	const ext = url.pathname.split("/").pop().split(".").pop().toLowerCase();
+	if (GTA_MIME_TYPES[ext]) out.set("content-type", GTA_MIME_TYPES[ext]);
+	// The body is already decoded by fetch, so an encoded length would be
+	// wrong here.
+	if (!response.headers.has("content-encoding") && response.headers.has("content-length")) {
+		out.set("content-length", response.headers.get("content-length"));
+	}
+	out.delete("content-encoding");
+	out.delete("transfer-encoding");
+	out.delete("connection");
+	if (!out.has("cache-control")) {
+		out.set("cache-control", "public, max-age=2592000");
+	}
+	out.set("cross-origin-embedder-policy", "require-corp");
+	out.set("cross-origin-resource-policy", "same-origin");
+	out.set("access-control-allow-origin", "*");
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers: out,
+	});
+}
+
 // A service worker has no WebSocket API, so the /gta/ page runs libcurl's Wisp
 // transport in a dedicated worker and registers a MessagePort here. The
 // service worker relays each /b/ or /data/ request over that port.
@@ -327,10 +432,12 @@ workbox.routing.registerRoute(
 );
 
 // GTA V web port: the original page loads its loader, engine, shaders and
-// streamed game data from /b/ and /data/ on this origin. Fetch those paths
-// from fiveplay.lol through the freewisp.org Wisp relay so the game runs
-// same-origin here even when fiveplay.lol is blocked on the local network.
-// Range requests are forwarded and the returned bytes keep their 206 status.
+// streamed game data from /b/ and /data/ on this origin. Serve those paths
+// from the Hugging Face asset mirror first; anything not there (or if the
+// mirror is unreachable) is fetched from fiveplay.lol through the
+// freewisp.org Wisp relay, so the game runs same-origin here even when
+// fiveplay.lol is blocked on the local network. Range requests are forwarded
+// and the returned bytes keep their 206 status either way.
 workbox.routing.registerRoute(
 	({ url, request }) =>
 		url.origin === self.location.origin &&
@@ -338,6 +445,8 @@ workbox.routing.registerRoute(
 		request.mode !== "navigate" &&
 		(url.pathname.startsWith("/b/") || url.pathname.startsWith("/data/")),
 	async ({ request, url }) => {
+		const mirrored = await gtaHfFetch(url, request);
+		if (mirrored) return mirrored;
 		const target = new URL(url.pathname + url.search, GTA_UPSTREAM);
 		let result;
 		try {

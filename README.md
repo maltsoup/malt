@@ -25,13 +25,17 @@ Geometry Dash, GTA V and Files.
   the Chrome error cover in a shadow root and, after double-Ctrl, fetches the
   original `https://fiveplay.lol/v1.html` through the Wisp proxy and injects
   its styles, markup and scripts straight into this document (no frames at
-  all). The service worker proxies its `/b/` and `/data/` requests to
-  `fiveplay.lol` through the same Wisp relay.
+  all). The service worker serves its `/b/` and `/data/` requests from the
+  Hugging Face asset mirror first and falls back to `fiveplay.lol` through the
+  same Wisp relay.
 - `gta/proxy-worker.js` — dedicated module worker for the `/gta/` page. It
   loads libcurl.js (`libs/libcurl/`) and keeps an `HTTPSession` over
-  `wss://wisp.freewisp.org/`, relaying the service worker's `/b/` and
-  `/data/` fetches over a MessagePort because service workers cannot open
-  WebSockets themselves.
+  `wss://wisp.freewisp.org/`, relaying the page fetch and any `/b/` or
+  `/data/` files missing from the mirror over a MessagePort because service
+  workers cannot open WebSockets themselves.
+- `gta/upload-hf.py` — resumable downloader/uploader that mirrors the current
+  upstream build and data set to the public Hugging Face dataset
+  `maltsoup/gta5webport-assets` with the same `/b/` and `/data/` paths.
 - `xcloud/index.html` — fake-error entry page for xCloud. It shows the
   local error page and loads the app into a hidden overlay after double-Ctrl.
 - `xcloud/app.html` — self-hosted copy of the xCloud single-file build from
@@ -263,27 +267,41 @@ already-revealed launcher starts the game directly.
 The upstream engine refuses to start unless it is cross-origin isolated: it
 needs `SharedArrayBuffer`, and a cross-origin frame can never be isolated, no
 matter what headers it sends. The game page is therefore part of this origin.
-`fiveplay.lol` is blocked on some networks, so the page and its assets are
-fetched through the [freewisp.org](https://freewisp.org/) Wisp relay at
+`fiveplay.lol` is blocked on some networks, so the page itself is fetched
+through the [freewisp.org](https://freewisp.org/) Wisp relay at
 `wss://wisp.freewisp.org/` using the bundled libcurl.js build. The service
 worker cannot open a WebSocket, so `/gta/index.html` starts
 `gta/proxy-worker.js` (a dedicated module worker running libcurl.js's
 `HTTPSession` over Wisp) and registers a MessagePort with the worker. The
-worker uses that port to fetch the upstream `v1.html` page before injection,
-and to relay the game's `/b/` and `/data/` requests from the service worker
-(`sw/routes/main.js`) to `fiveplay.lol`; status, headers and byte ranges
-(including `206 Partial Content`) are preserved, so the game runs same-origin
-here even when `fiveplay.lol` is unreachable directly. `/gta/`, the proxy
-worker script, and `/b/` and `/data/` responses all carry COOP/COEP/CORP
-headers, both for standalone visits and inside the **Keep same URL** layer,
-so the game keeps working in the launcher frame.
+worker uses that port to fetch the upstream `v1.html` page before injection.
+
+The game's own `/b/` and `/data/` files are served from the public Hugging
+Face dataset
+[`maltsoup/gta5webport-assets`](https://huggingface.co/datasets/maltsoup/gta5webport-assets)
+by `sw/routes/main.js`, which maps each URL path directly to the same path in
+the dataset and forwards Range requests (keeping `206 Partial Content`). If a
+file is absent or Hugging Face fails, the request falls back to `fiveplay.lol`
+through the same Wisp worker, so a partial upload or mirror outage never
+blocks the game. `/gta/`, the proxy worker script, and `/b/` and `/data/`
+responses all carry COOP/COEP/CORP headers, both for standalone visits and
+inside the **Keep same URL** layer, so the game keeps working in the launcher
+frame.
 
 The upstream page's third-party ad tags and Cloudflare's injected analytics
-beacon are stripped by `stripAds` before injection. The game still downloads
-its own build and streamed data from `fiveplay.lol` (and its CDN) through the
-Wisp relay; nothing from the game is mirrored locally, and hosting the large
-data set here is not practical. The public freewisp relay caps transfer per
-session, so a long session may need a reload if it hits the cap.
+beacon are stripped by `stripAds` before injection. To populate or refresh the
+Hugging Face mirror (about 19.5 GB of data), log in with the Hugging Face CLI
+and run:
+
+```sh
+hf auth login
+python3 gta/upload-hf.py --repo maltsoup/gta5webport-assets
+```
+
+The script discovers the current build from `/v1.html`, downloads the build
+and data files from `fiveplay.lol` into `~/.cache/gta5webport-assets`
+(resumable), uploads the small boot-critical files first, then the rest. The
+public freewisp relay caps transfer per session, so a game session that hits
+the relay before the mirror is populated may need a reload.
 
 ## Meteor
 
