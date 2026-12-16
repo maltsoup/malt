@@ -59,6 +59,11 @@
       <span class="app-card-sub">browser webport</span>
     </a>
 
+    <a class="app-card" href="https://fiveplay.lol/v1.html" target="_blank" rel="noopener" data-external data-auth-only>
+      <span class="app-card-title">GTA V</span>
+      <span class="app-card-sub">full GTA V web port</span>
+    </a>
+
     <a class="app-card" href="files.html" data-auth-only>
       <span class="app-card-title">Files</span>
       <span class="app-card-sub">private 5 GB storage</span>
@@ -339,6 +344,8 @@
 
       function syncSameUrlCards(sameUrl = keepSameUrl()) {
         for (const card of document.querySelectorAll('.app-card')) {
+          // External apps keep a real link and normal browser behavior.
+          if (card.hasAttribute('data-external')) continue;
           const isButton = card.tagName === 'BUTTON';
           if (sameUrl && !isButton) swapSameUrlCard(card, true);
           else if (!sameUrl && isButton) swapSameUrlCard(card, false);
@@ -653,7 +660,7 @@
       document.addEventListener('click', (event) => {
         if (event.defaultPrevented) return;
         const card = event.target.closest?.('.app-card');
-        if (card && keepSameUrl()) {
+        if (card && card.tagName === 'BUTTON' && keepSameUrl()) {
           if (event.button !== 0) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey) {
             // Keep normal open-in-new-tab / new-window click modifiers.
@@ -696,7 +703,7 @@
       document.addEventListener('auxclick', (event) => {
         if (event.button !== 1) return;
         const card = event.target.closest?.('.app-card');
-        if (!card || !keepSameUrl()) return;
+        if (!card || card.tagName !== 'BUTTON' || !keepSameUrl()) return;
         event.preventDefault();
         try {
           window.open(cardTarget(card), '_blank', 'noopener');

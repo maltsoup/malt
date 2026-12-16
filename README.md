@@ -131,7 +131,9 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Meteor**, **Files** and **Geometry Dash**. The app cards stop being links and expose no target URL while the same-URL
+**Meteor**, **Files** and **Geometry Dash**. GTA V is an external web port,
+so its card opens `fiveplay.lol` in a new tab instead of the same-URL layer.
+The app cards stop being links and expose no target URL while the same-URL
 layer is on (their real `href`s return when the setting is turned off), so
 the browser's link preview/status bar and link-blocking extensions do not
 see `/gd/` and the like. Other external links, downloads, and
