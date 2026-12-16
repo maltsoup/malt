@@ -42,10 +42,12 @@ self.onmessage = async (event) => {
     if (!Object.keys(headers).some((name) => name.toLowerCase() === 'accept-encoding')) {
       headers['accept-encoding'] = 'identity';
     }
-    const response = await session.fetch(msg.url, {
+    const options = {
       method: msg.method || 'GET',
       headers,
-    });
+    };
+    if (msg.body) options.body = msg.body;
+    const response = await session.fetch(msg.url, options);
     const body = await response.arrayBuffer();
     self.postMessage(
       {

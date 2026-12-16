@@ -282,10 +282,13 @@ by `sw/routes/main.js`, which maps each URL path directly to the same path in
 the dataset and forwards Range requests (keeping `206 Partial Content`). If a
 file is absent or Hugging Face fails, the request falls back to `fiveplay.lol`
 through the same Wisp worker, so a partial upload or mirror outage never
-blocks the game. `/gta/`, the proxy worker script, and `/b/` and `/data/`
-responses all carry COOP/COEP/CORP headers, both for standalone visits and
-inside the **Keep same URL** layer, so the game keeps working in the launcher
-frame.
+blocks the game. The engine's `POST /data/batch` requests and generated
+`/data/batchc/<hash>.bin` cache files are relayed the same way (request body,
+`X-Run-Lengths` and response bytes preserved), since those batches depend on
+the upstream build's data version and are not in the static mirror. `/gta/`,
+the proxy worker script, and `/b/` and `/data/` responses all carry
+COOP/COEP/CORP headers, both for standalone visits and inside the **Keep same
+URL** layer, so the game keeps working in the launcher frame.
 
 The upstream page's third-party ad tags and Cloudflare's injected analytics
 beacon are stripped by `stripAds` before injection. To populate or refresh the

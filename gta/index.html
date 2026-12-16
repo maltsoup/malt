@@ -421,7 +421,7 @@
 
   function ensureProxyWorker() {
     if (proxyWorker) return proxyWorker;
-    proxyWorker = new Worker('/gta/proxy-worker.js?v=1', { type: 'module' });
+    proxyWorker = new Worker('/gta/proxy-worker.js?v=2', { type: 'module' });
     proxyWorker.addEventListener('message', (event) => {
       const msg = event.data || {};
       if (!msg.id) return;
@@ -443,7 +443,13 @@
     return proxyWorker;
   }
 
-  function proxyFetch(url, headers = {}, timeoutMs = 300000) {
+  function proxyFetch(
+    url,
+    headers = {},
+    timeoutMs = 300000,
+    body = null,
+    method = 'GET',
+  ) {
     const worker = ensureProxyWorker();
     return new Promise((resolve, reject) => {
       const id = ++proxySeq;
@@ -452,7 +458,18 @@
         reject(new Error('proxy fetch timed out'));
       }, timeoutMs);
       proxyPending.set(id, { resolve, reject, timer });
-      worker.postMessage({ id, type: 'fetch', url, headers });
+      const transfer = body instanceof ArrayBuffer && body.byteLength > 0 ? [body] : [];
+      worker.postMessage(
+        {
+          id,
+          type: 'fetch',
+          url,
+          method,
+          headers,
+          body: transfer.length ? body : null,
+        },
+        transfer,
+      );
     });
   }
 
@@ -484,7 +501,13 @@
         }
         if (msg.type !== 'fetch') return;
         try {
-          const result = await proxyFetch(msg.url, msg.headers || {});
+          const result = await proxyFetch(
+            msg.url,
+            msg.headers || {},
+            300000,
+            msg.body || null,
+            msg.method || 'GET',
+          );
           port.postMessage(
             {
               type: 'response',

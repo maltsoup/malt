@@ -41,6 +41,7 @@ const GTA_MIME_TYPES = {
 };
 
 async function gtaHfFetch(url, request) {
+	if (url.pathname.startsWith("/data/batch")) return null;
 	if (gtaHfMisses.has(url.pathname)) return null;
 	const target = GTA_HF_BASE + url.pathname.replace(/^\/+/, "");
 	const headers = new Headers();
@@ -209,12 +210,14 @@ function requestGtaPort() {
 	return gtaPortRequest;
 }
 
-async function gtaProxyFetch(target, request) {
+async function gtaProxyFetch(target, request, body) {
 	const port = await requestGtaPort();
 	if (!port) throw new Error("GTA proxy transport is not connected");
 	const headers = { accept: request.headers.get("accept") || "*/*" };
 	const range = request.headers.get("range");
 	if (range) headers.range = range;
+	const contentType = request.headers.get("content-type");
+	if (contentType) headers["content-type"] = contentType;
 	const id = ++gtaSeq;
 	return await new Promise((resolve, reject) => {
 		const timer = setTimeout(() => {
@@ -223,18 +226,79 @@ async function gtaProxyFetch(target, request) {
 		}, 300000);
 		gtaPending.set(id, { resolve, reject, timer });
 		try {
-			port.postMessage({
-				type: "fetch",
-				id,
-				url: target,
-				method: request.method || "GET",
-				headers,
-			});
+			const transfer = body instanceof ArrayBuffer && body.byteLength > 0 ? [body] : [];
+			port.postMessage(
+				{
+					type: "fetch",
+					id,
+					url: target,
+					method: request.method || "GET",
+					headers,
+					body: transfer.length ? body : null,
+				},
+				transfer,
+			);
 		} catch (e) {
 			clearTimeout(timer);
 			gtaPending.delete(id);
 			reject(e);
 		}
+	});
+}
+
+async function gtaProxyResponse(request, url) {
+	const target = new URL(url.pathname + url.search, GTA_UPSTREAM);
+	let body = null;
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		body = await request.arrayBuffer();
+	}
+	let result;
+	try {
+		result = await gtaProxyFetch(target.href, request, body);
+	} catch (e) {
+		console.debug("GTA-SW: Wisp proxy request failed", target.href, e);
+		return new Response("", {
+			status: 502,
+			headers: corsheaders,
+		});
+	}
+	const source = new Headers();
+	for (const pair of result.headers || []) {
+		if (!Array.isArray(pair) || pair.length < 2) continue;
+		try {
+			source.append(pair[0], pair[1]);
+		} catch {}
+	}
+	const out = new Headers();
+	for (const name of [
+		"content-type",
+		"accept-ranges",
+		"content-range",
+		"etag",
+		"last-modified",
+		"x-uncompressed-length",
+		"x-run-lengths",
+	]) {
+		const value = source.get(name);
+		if (value) out.set(name, value);
+	}
+	if (result.body && typeof result.body.byteLength === "number") {
+		out.set("content-length", String(result.body.byteLength));
+	}
+	// The body has already been decoded, so the upstream length/encoding
+	// would be wrong here (wrong lengths break wasm streaming).
+	out.delete("content-encoding");
+	out.set("cache-control", "no-store");
+	// Worker script loads are COEP-checked even on this origin; opt the
+	// response in fully like the unkernel route does, or the engine
+	// worker is blocked with ERR_BLOCKED_BY_RESPONSE.
+	out.set("cross-origin-embedder-policy", "require-corp");
+	out.set("cross-origin-resource-policy", "same-origin");
+	out.set("access-control-allow-origin", "*");
+	return new Response(result.body, {
+		status: result.status || 200,
+		statusText: result.statusText || "",
+		headers: out,
 	});
 }
 
@@ -447,56 +511,25 @@ workbox.routing.registerRoute(
 	async ({ request, url }) => {
 		const mirrored = await gtaHfFetch(url, request);
 		if (mirrored) return mirrored;
-		const target = new URL(url.pathname + url.search, GTA_UPSTREAM);
-		let result;
-		try {
-			result = await gtaProxyFetch(target.href, request);
-		} catch (e) {
-			console.debug("GTA-SW: Wisp proxy request failed", target.href, e);
-			return new Response("", {
-				status: 502,
-				headers: corsheaders,
-			});
-		}
-		const source = new Headers();
-		for (const pair of result.headers || []) {
-			if (!Array.isArray(pair) || pair.length < 2) continue;
-			try {
-				source.append(pair[0], pair[1]);
-			} catch {}
-		}
-		const out = new Headers();
-		for (const name of [
-			"content-type",
-			"accept-ranges",
-			"content-range",
-			"etag",
-			"last-modified",
-			"x-uncompressed-length",
-		]) {
-			const value = source.get(name);
-			if (value) out.set(name, value);
-		}
-		if (result.body && typeof result.body.byteLength === "number") {
-			out.set("content-length", String(result.body.byteLength));
-		}
-		// The body has already been decoded, so the upstream length/encoding
-		// would be wrong here (wrong lengths break wasm streaming).
-		out.delete("content-encoding");
-		out.set("cache-control", "no-store");
-		// Worker script loads are COEP-checked even on this origin; opt the
-		// response in fully like the unkernel route does, or the engine
-		// worker is blocked with ERR_BLOCKED_BY_RESPONSE.
-		out.set("cross-origin-embedder-policy", "require-corp");
-		out.set("cross-origin-resource-policy", "same-origin");
-		out.set("access-control-allow-origin", "*");
-		return new Response(result.body, {
-			status: result.status || 200,
-			statusText: result.statusText || "",
-			headers: out,
-		});
+		return await gtaProxyResponse(request, url);
 	},
 	"GET",
+);
+
+// The engine fetches small compressible files in batches with
+// POST /data/batch (JSON list of file path + byte range). The host answers
+// with the concatenated slices and an X-Run-Lengths header, and caches
+// completed boot batches as /data/batchc/<hash>.bin. Those POSTs cannot come
+// from the static Hugging Face mirror, so relay them to fiveplay.lol through
+// Wisp as well.
+workbox.routing.registerRoute(
+	({ url, request }) =>
+		url.origin === self.location.origin &&
+		request.method === "POST" &&
+		request.mode !== "navigate" &&
+		(url.pathname.startsWith("/data/") || url.pathname.startsWith("/b/")),
+	async ({ request, url }) => await gtaProxyResponse(request, url),
+	"POST",
 );
 
 // The /gta/ page's Wisp transport worker is loaded from a cross-origin
