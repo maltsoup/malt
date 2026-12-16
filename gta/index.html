@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en" data-malt-own-cover>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>This site can’t be reached</title>
+<script src="/cover.js?v=5"></script>
+<script>
+// The service worker adds COOP/COEP to this entry page, and the game inside
+// needs SharedArrayBuffer. A page cannot become cross-origin isolated without
+// a fresh navigation, so register the worker and reload once it takes control.
+// Only the top-level page does this: inside the launcher's app frame the
+// top-level page is already isolated, and its own code handles any reload.
+(() => {
+  if (window.top !== window || !('serviceWorker' in navigator)) return;
+  const key = 'gta-coi-reload';
+  const maxAttempts = 2;
+  if (window.crossOriginIsolated) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
+    return;
+  }
+  let attempts = 0;
+  try {
+    attempts = Number(sessionStorage.getItem(key) || 0) || 0;
+  } catch {}
+  if (attempts >= maxAttempts) return;
+  const reload = () => {
+    if (window.crossOriginIsolated) return;
+    try {
+      sessionStorage.setItem(key, String(attempts + 1));
+    } catch {}
+    // This reload only enables COOP/COEP, so the fake cover must not come back.
+    window.maltCover?.graceReload?.();
+    location.reload();
+  };
+  const controller = navigator.serviceWorker.controller;
+  if (controller) {
+    // This page was loaded without the worker's headers; one reload is enough.
+    reload();
+    return;
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+  navigator.serviceWorker
+    .register('/anura-sw.js?v=10')
+    .then((registration) => {
+      registration.update().catch(() => {});
+      // A worker that activates after this page loaded fires controllerchange.
+      // If one is already active but not controlling this page, reload after
+      // it is ready instead of waiting forever.
+      navigator.serviceWorker.ready
+        .then(() => {
+          setTimeout(() => {
+            if (navigator.serviceWorker.controller) reload();
+          }, 1500);
+        })
+        .catch(() => {});
+    })
+    .catch(() => {});
+})();
+</script>
+<script defer src="/vendor/supabase.js?v=2.120.0"></script>
+<script defer src="/auth-client.js?v=1"></script>
+<script defer src="/gate.js?v=2"></script>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  #gta-error-frame {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
+  }
+
+  /* Hidden until Ctrl is tapped twice. Visibility (not display or src
+     changes) keeps the iframe alive and preserves its state across hide/show. */
+  #gta-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    background: #0f111a;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #gta-overlay.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #gta-overlay iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #0f111a;
+  }
+
+  #gta-status {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 24px;
+    background: #0f111a;
+    color: #e8eaed;
+    font: 16px/1.5 Roboto, Arial, sans-serif;
+    text-align: center;
+  }
+
+  #gta-status.visible {
+    display: flex;
+  }
+</style>
+</head>
+<body>
+<iframe id="gta-error-frame" title="This site can’t be reached"></iframe>
+
+<div id="gta-overlay" aria-hidden="true">
+  <iframe
+    id="gta-frame"
+    title="GTA V"
+    allow="fullscreen *; autoplay *; clipboard-read *; clipboard-write *; gamepad *; microphone *; camera *; display-capture *; web-share *"
+    allowfullscreen
+  ></iframe>
+  <div id="gta-status" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+  const overlay = document.getElementById('gta-overlay');
+  const frame = document.getElementById('gta-frame');
+  const status = document.getElementById('gta-status');
+  const errorFrame = document.getElementById('gta-error-frame');
+  if (!overlay || !frame || !status || !errorFrame) return;
+  // Use the inlined Chrome clone instead of loading fake-error.html as a
+  // second request, which a school filter can delay or block.
+  try {
+    if (window.maltCover?.errorHtml) {
+      errorFrame.srcdoc = window.maltCover.errorHtml(location.hostname || '');
+    } else {
+      errorFrame.src = '/fake-error.html?v=5';
+    }
+  } catch {}
+
+  // The game's own page. Everything it loads is rooted at /b/ and /data/ on
+  // this origin: the service worker proxies those paths to the upstream
+  // build, so the game runs same-origin here and keeps SharedArrayBuffer.
+  const APP_URL = 'https://fiveplay.lol/v1.html';
+  const fakeEnabled = (() => {
+    try {
+      return localStorage.getItem('malt-fake-error') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  const FAKE_REVEALED_KEY = 'malt-fake-revealed';
+  const FAKE_TRIGGER_KEY = 'malt-fake-error-trigger';
+
+  // The upstream page carries third-party ad tags. They would run with this
+  // origin's storage and session, so drop them before the markup is used.
+  function stripAds(html) {
+    return html
+      .replace(
+        /<script\b[^>]*\bsrc\s*=\s*["'][^"']*(?:quge5\.com|alwingulla\.com)[^"']*["'][^>]*>\s*<\/script>/gi,
+        '',
+      )
+      .replace(
+        /<script\b[^>]*>[\s\S]*?alwingulla\.com[\s\S]*?<\/script>/gi,
+        '',
+      );
+  }
+
+  // When this entry page sits in the launcher's app frame and the launcher is
+  // showing its own whole-page cover (a reload with an app restored), the
+  // launcher's cover is the one reveal the user should have to do. Stay
+  // hidden beneath it and start only when the launcher says it was revealed.
+  function parentCoverIsUp() {
+    try {
+      return (
+        window.parent !== window &&
+        !!window.parent.maltCover?.isDisguise?.()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  const parentCovering = parentCoverIsUp();
+
+  function fakeTrigger() {
+    try {
+      const trigger = localStorage.getItem(FAKE_TRIGGER_KEY);
+      return trigger === 'tab' || trigger === 'reload' ? trigger : 'both';
+    } catch {
+      return 'both';
+    }
+  }
+
+  function wasRevealed() {
+    try {
+      return sessionStorage.getItem(FAKE_REVEALED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function clearRevealed() {
+    try {
+      sessionStorage.removeItem(FAKE_REVEALED_KEY);
+    } catch {}
+  }
+
+  function markRevealed() {
+    try {
+      sessionStorage.setItem(FAKE_REVEALED_KEY, '1');
+      // A reveal ends any pending internal-reload exemption.
+      sessionStorage.removeItem('malt-fake-internal-reload');
+    } catch {}
+  }
+
+  function navigationReloaded() {
+    try {
+      const entry = performance.getEntriesByType?.('navigation')?.[0];
+      if (entry?.type) return entry.type === 'reload';
+    } catch {}
+    try {
+      return performance.navigation?.type === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  function shouldCoverOnLoad() {
+    if (!fakeEnabled) return false;
+    if (!wasRevealed()) return true;
+    const trigger = fakeTrigger();
+    return (
+      (trigger === 'reload' || trigger === 'both') && navigationReloaded()
+    );
+  }
+  let loaded = false;
+  let loading = false;
+  let started = false;
+
+  document.title = fakeEnabled
+    ? location.hostname || document.title
+    : 'GTA V';
+
+  function onFrameLoad() {
+    if (!started) return;
+    loaded = true;
+    loading = false;
+    status.classList.remove('visible');
+    status.textContent = '';
+    // If the cover came back while the game was still booting, keep the
+    // keyboard on the error page instead of letting the game grab focus.
+    if (!overlay.classList.contains('visible')) return;
+    try {
+      frame.focus();
+    } catch {}
+  }
+
+  function startApp() {
+    status.textContent = 'Starting GTA V…';
+    status.classList.add('visible');
+    // The page is fetched and served as srcdoc so its document stays on
+    // about:srcdoc instead of a normal page, and its /b/ and /data/ asset
+    // requests stay on this origin where the worker can proxy them. Wait for
+    // that worker if this frame loaded before it took control: without it
+    // those asset requests would 404 and the game would never start.
+    whenProxied()
+      .then(() => fetch(APP_URL, { credentials: 'omit', cache: 'no-store' }))
+      .then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then((html) => {
+        frame.srcdoc = stripAds(html);
+      })
+      .catch(() => {
+        loading = false;
+        started = false;
+        status.classList.add('visible');
+        status.textContent =
+          'Couldn’t start GTA V. Tap Ctrl twice to try again.';
+      });
+  }
+
+  function whenProxied() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    if (navigator.serviceWorker.controller) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', finish, {
+        once: true,
+      });
+      setTimeout(finish, 8000);
+    });
+  }
+
+  let coverFocusTimer = 0;
+
+  function focusCover() {
+    if (overlay.classList.contains('visible')) return;
+    // Focus already belongs to the error page (even its Reload button); do
+    // not keep resetting it to the document body. Check the frame's own
+    // document: the iframe element can be active while its window is not.
+    let inside = false;
+    try {
+      inside = !!errorFrame.contentDocument?.hasFocus?.();
+    } catch {}
+    if (inside) return;
+    try {
+      errorFrame.focus({ preventScroll: true });
+    } catch {}
+    try {
+      errorFrame.contentWindow?.focus();
+    } catch {}
+  }
+
+  // The hidden game can pull focus back into itself after the cover returns.
+  // Keep the visible error frame focused so Ctrl Ctrl reaches its listener.
+  function startCoverFocusGuard() {
+    focusCover();
+    if (coverFocusTimer) return;
+    coverFocusTimer = setInterval(focusCover, 300);
+  }
+
+  function stopCoverFocusGuard() {
+    if (coverFocusTimer) clearInterval(coverFocusTimer);
+    coverFocusTimer = 0;
+  }
+
+  function show() {
+    stopCoverFocusGuard();
+    overlay.classList.add('visible');
+    overlay.setAttribute('aria-hidden', 'false');
+    errorFrame.hidden = true;
+    errorFrame.inert = true;
+    frame.inert = false;
+    if (fakeEnabled) markRevealed();
+    if (loaded) {
+      try {
+        frame.focus();
+      } catch {}
+      return;
+    }
+    if (!loading) {
+      loading = true;
+      started = true;
+      startApp();
+    }
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
+    } catch {}
+  }
+
+  function hide() {
+    overlay.classList.remove('visible');
+    overlay.setAttribute('aria-hidden', 'true');
+    errorFrame.hidden = false;
+    errorFrame.inert = false;
+    // Keep the hidden game from taking focus back: Ctrl Ctrl has to reach this
+    // page (or the error frame) while the cover is up, not the game beneath it.
+    frame.inert = true;
+    if (document.activeElement === frame) {
+      try {
+        frame.blur();
+      } catch {}
+    }
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
+    } catch {}
+    startCoverFocusGuard();
+  }
+
+  frame.addEventListener('load', onFrameLoad);
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== errorFrame.contentWindow) return;
+    const type = event.data && event.data.type;
+    if (type === 'malt-fake-reveal') show();
+    else if (type === 'malt-fake-reload') location.reload();
+  });
+
+  // The launcher's whole-page cover owns the reveal when a GTA layer is
+  // restored after a reload. Start the game when that cover is dismissed.
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    if (event.origin !== location.origin) return;
+    if (event.data && event.data.type === 'malt-parent-revealed') show();
+  });
+
+  let ctrlTaps = 0;
+  let ctrlTimer = 0;
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (
+        event.key === 'Control' &&
+        !event.repeat &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey
+      ) {
+        ctrlTaps += 1;
+        clearTimeout(ctrlTimer);
+        if (ctrlTaps >= 2) {
+          ctrlTaps = 0;
+          show();
+        } else {
+          ctrlTimer = setTimeout(() => {
+            ctrlTaps = 0;
+          }, 700);
+        }
+        return;
+      }
+      ctrlTaps = 0;
+      clearTimeout(ctrlTimer);
+    },
+    true,
+  );
+
+  // With the fake error setting on, leaving and returning to the tab brings
+  // back the error page when Show it again includes tab changes. Do the work
+  // on the visible event instead of hiding immediately: a normal navigation
+  // also makes the old document hidden, and clearing the reveal state there
+  // would make the next page in the same tab ask for Ctrl again.
+  let pageWasHidden = document.hidden;
+  document.addEventListener('visibilitychange', () => {
+    const wasHidden = pageWasHidden;
+    pageWasHidden = document.hidden;
+    if (!fakeEnabled || document.hidden) return;
+    // A launcher whole-page cover above this frame handles the reveal itself.
+    if (parentCoverIsUp()) return;
+    const trigger = fakeTrigger();
+    let covered = false;
+    if (wasHidden && (trigger === 'tab' || trigger === 'both')) {
+      clearRevealed();
+      hide();
+      covered = true;
+    }
+    // Some fullscreen transitions emit visibilitychange while the page is
+    // still visible. Put the keyboard back on this page so the Ctrl gesture
+    // works again. When hide() just showed the cover, it already focused the
+    // error frame; focusing the body here would take that focus away.
+    if (covered) return;
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
+    } catch {}
+  });
+
+  // With the fake error setting off there is nothing to reveal: start the game
+  // right away. The same applies when this tab already revealed the cover and
+  // the user only clicked through to another page. While a parent whole-page
+  // cover is up, hide this page's own error frame and wait for its reveal.
+  // Signed-out visitors never reach this script because cover.js stops the
+  // parser and shows the login gate instead.
+  if (parentCovering) {
+    errorFrame.hidden = true;
+  } else if (!shouldCoverOnLoad() && window.maltCover?.hasToken?.()) {
+    show();
+  }
+
+  // Keep the keyboard on this page until the cover iframe takes focus, so the
+  // Ctrl gesture works even before the error page has loaded.
+  try {
+    document.body.tabIndex = -1;
+    document.body.focus({ preventScroll: true });
+  } catch {}
+})();
+</script>
+</body>
+</html>

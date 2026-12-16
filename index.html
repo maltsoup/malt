@@ -59,7 +59,7 @@
       <span class="app-card-sub">browser webport</span>
     </a>
 
-    <a class="app-card" href="https://fiveplay.lol/v1.html" target="_blank" rel="noopener" data-external data-auth-only>
+    <a class="app-card" href="gta/" data-auth-only>
       <span class="app-card-title">GTA V</span>
       <span class="app-card-sub">full GTA V web port</span>
     </a>
@@ -344,8 +344,6 @@
 
       function syncSameUrlCards(sameUrl = keepSameUrl()) {
         for (const card of document.querySelectorAll('.app-card')) {
-          // External apps keep a real link and normal browser behavior.
-          if (card.hasAttribute('data-external')) continue;
           const isButton = card.tagName === 'BUTTON';
           if (sameUrl && !isButton) swapSameUrlCard(card, true);
           else if (!sameUrl && isButton) swapSameUrlCard(card, false);
@@ -411,12 +409,18 @@
         }
       }
 
-      function isXcloud(target) {
+      // Apps whose entry page draws and reveals its own fake cover. The
+      // launcher must not stack its cover over them, and must tell them when
+      // its own whole-page cover was revealed.
+      function ownsItsCover(target) {
         try {
           const url = new URL(target, location.origin);
+          if (url.origin !== location.origin) return false;
           return (
-            url.origin === location.origin &&
-            (url.pathname === '/xcloud' || url.pathname.startsWith('/xcloud/'))
+            url.pathname === '/xcloud' ||
+            url.pathname.startsWith('/xcloud/') ||
+            url.pathname === '/gta' ||
+            url.pathname.startsWith('/gta/')
           );
         } catch {
           return false;
@@ -542,17 +546,18 @@
         } catch {}
 
         const fake = fakePrefs();
-        const xcloudTarget = isXcloud(target);
+        const ownedCover = ownsItsCover(target);
         const coverApp = coversApp(fake, restored);
         fakeEnabledState = fake.enabled;
         if (frame.dataset.loaded !== target) loadFrame(target);
 
-        // The xCloud entry page draws its own fake error shell and starts the
-        // bundle only after its reveal, so the launcher must not stack another
-        // cover on top of it. Hold the fake hostname in the tab instead.
-        if (!fake.enabled || xcloudTarget) {
+        // The xCloud and GTA entry pages draw their own fake error shell and
+        // start the app only after their reveal, so the launcher must not
+        // stack another cover on top of them. Hold the fake hostname in the
+        // tab instead.
+        if (!fake.enabled || ownedCover) {
           dismissFake();
-          if (xcloudTarget && fake.enabled) {
+          if (ownedCover && fake.enabled) {
             document.title = location.hostname || originalTitle;
           }
         } else if (coverApp) {
@@ -753,10 +758,11 @@
       window.addEventListener('malt-fake-page-revealed', () => {
         if (fakeShown) revealFake();
         else if (open) focusApp();
-        // The xCloud shell draws its own cover, but it steps aside while the
-        // launcher's whole-page cover is up. Tell it that reveal happened so
-        // the user does not have to press Ctrl twice after a reload.
-        if (open && isXcloud(currentTarget)) {
+        // The xCloud/GTA shells draw their own cover, but they step aside
+        // while the launcher's whole-page cover is up. Tell them that reveal
+        // happened so the user does not have to press Ctrl twice after a
+        // reload.
+        if (open && ownsItsCover(currentTarget)) {
           try {
             frame.contentWindow.postMessage(
               { type: 'malt-parent-revealed' },
@@ -784,7 +790,7 @@
           clearRevealed();
           return;
         }
-        if (!wasEnabled && open && !isXcloud(currentTarget)) showFake();
+        if (!wasEnabled && open && !ownsItsCover(currentTarget)) showFake();
       });
 
       // The cover swallows the first Ctrl taps while it has focus, but keep a
@@ -825,9 +831,10 @@
           window.maltCover?.recover?.();
           return;
         }
-        // xCloud's entry page draws and reveals its own cover. Stacking the
-        // launcher cover over it would require two separate Ctrl gestures.
-        if (isXcloud(currentTarget)) return;
+        // xCloud's and GTA's entry pages draw and reveal their own covers.
+        // Stacking the launcher cover over them would require two separate
+        // Ctrl gestures.
+        if (ownsItsCover(currentTarget)) return;
         showFake();
       });
 

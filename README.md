@@ -4,7 +4,7 @@ A minimal private launcher: signed-out visitors see a fake DNS error until
 they double-tap Ctrl (or tap twice on a touch-only device), then a flat dark
 background with centered “coming soon” text and a white login button.
 Signed-in visitors get app cards for unkernel, AnuraOS, xCloud, Meteor,
-Geometry Dash and Files.
+Geometry Dash, GTA V and Files.
 
 ## Files
 
@@ -21,6 +21,10 @@ Geometry Dash and Files.
 - `files.js` — storage UI and presigned upload/download handling.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
   original base href loads the game assets from jsDelivr.
+- `gta/index.html` — fake-error entry page for the GTA V web port. It shows
+  the local error page and starts the upstream game page in a same-origin
+  frame after double-Ctrl; the service worker proxies the game's `/b/` and
+  `/data/` requests from `fiveplay.lol`.
 - `xcloud/index.html` — fake-error entry page for xCloud. It shows the
   local error page and loads the app into a hidden overlay after double-Ctrl.
 - `xcloud/app.html` — self-hosted copy of the xCloud single-file build from
@@ -63,12 +67,13 @@ password field has an eye button to show or hide the password.
 
 Once the signed-out cover is revealed, the homepage shows only “coming soon”
 and the login button. After signing in, the unkernel, AnuraOS, xCloud,
-Meteor, Geometry Dash and Files cards appear and “coming soon” disappears.
+Meteor, Geometry Dash, GTA V and Files cards appear and “coming soon”
+disappears.
 The login state is shared across the origin through Supabase's
 `localStorage` session.
 
 Every entry page — `/`, `/unkernel/` (including its probe pages), `/anura/`,
-`/files.html`, `/browser/`, `/xcloud/`, `/meteor/` and `/gd/` — checks for a
+`/files.html`, `/browser/`, `/xcloud/`, `/gta/`, `/meteor/` and `/gd/` — checks for a
 stored session before its own scripts run. Without one, `cover.js` appends a
 full-screen copy of the fake `ERR_NAME_NOT_RESOLVED` page and calls
 `window.stop()`, so the real page body, game bundles and downloads never
@@ -131,12 +136,11 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Meteor**, **Files** and **Geometry Dash**. GTA V is an external web port,
-so its card opens `fiveplay.lol` in a new tab instead of the same-URL layer.
-The app cards stop being links and expose no target URL while the same-URL
-layer is on (their real `href`s return when the setting is turned off), so
-the browser's link preview/status bar and link-blocking extensions do not
-see `/gd/` and the like. Other external links, downloads, and
+**Meteor**, **Files**, **Geometry Dash** and **GTA V**. The app cards stop
+being links and expose no target URL while the same-URL layer is on (their
+real `href`s return when the setting is turned off), so the browser's link
+preview/status bar and link-blocking extensions do not see `/gd/` and the
+like. Other external links, downloads, and
 Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
 while the service worker adds
@@ -180,8 +184,8 @@ cannot be fetched. Keep the copy in `cover.js` in sync with
 page (and restores the open app when the launcher is in use). This is a
 visual disguise, not a security boundary. The separate signed-out site gate
 above always uses the same page, and the app's own files are unchanged.
-xCloud has its own copy of this shell at `/xcloud/`, so the launcher does
-not stack a second cover on top of it.
+xCloud and GTA V have their own copies of this shell at `/xcloud/` and
+`/gta/`, so the launcher does not stack a second cover on top of them.
 
 ## xCloud
 
@@ -235,6 +239,31 @@ xCloud, and keeping it makes StudentKeeper/ContentKeeper classify the page
 as a proxy or filter-bypass tool. The shim keeps the `XcloudCloak` API that
 the app calls, but it no longer renames the tab, blocks monitoring traffic,
 or interferes with fullscreen.
+
+## GTA V
+
+The **GTA V** card opens `/gta/`, which uses the same own-cover entry as
+`/xcloud/`: with **Fake NAME NOT RESOLVED** on, it shows the local error page
+and fetches the upstream `https://fiveplay.lol/v1.html` page only after
+double-Ctrl, serving it to the overlay frame as `srcdoc`. No game request is
+made before the reveal, and a same-tab reveal carries over so clicking the
+card from an already-revealed launcher starts the game directly.
+
+The upstream engine refuses to start unless it is cross-origin isolated: it
+needs `SharedArrayBuffer`, and a cross-origin frame can never be isolated, no
+matter what headers it sends. The game page is therefore loaded on this
+origin and its `/b/` and `/data/` requests are proxied to `fiveplay.lol` by
+the service worker (`sw/routes/main.js`), streaming range responses through
+instead of buffering them. `/gta/` also gets COOP/COEP from the worker, both
+for standalone visits and inside the **Keep same URL** layer, so the game
+keeps working in the launcher frame.
+
+The upstream page carries third-party ad tags (`quge5.com`, `alwingulla.com`).
+They would run with this origin's storage and session, so the entry page
+strips them before the markup is used. The game still downloads its own
+build and assets from `fiveplay.lol`; hosting the game data here is not
+practical (the engine streams the multi-gigabyte RPF archive chunks it
+needs).
 
 ## Meteor
 
