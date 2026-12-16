@@ -377,11 +377,23 @@ AGPL-3.0-only; see `libs/epoxy/LICENSE` and
 still loaded from jsDelivr and is not copied here.
 
 `gd/index.html` tries the encrypted transport first for `boomlings.com`,
-RobTop's account-sync host (`robtopgames.org`, returned by
-`getAccountURL.php`) and Newgrounds audio downloads (`newgrounds.com` and
-`ngfiles.com`), and falls back to the old proxy list for everything else.
-A body containing `password` or `gjp2` is never handed to a plain proxy, even
-when every WISP relay is unreachable.
+RobTop's account-sync hosts (`robtopgames.net` / `.org` / `.com`, currently
+`https://www.robtopgames.net` from `getAccountURL.php`) and Newgrounds audio
+downloads (`newgrounds.com` and `ngfiles.com`), and falls back to the old
+proxy list for everything else. A body containing `password` or `gjp2` is
+never handed to a plain proxy, even when every WISP relay is unreachable. That
+includes `Request`, stream, `Blob`, `FormData`, `URLSearchParams` and buffer
+bodies: if the body cannot be read as form text it is treated as secret.
+
+Boomlings Cloudflare-challenges `getAccountURL.php` and the
+`database/accounts/syncGJAccountNew.php` / `backupGJAccountNew.php` paths for
+datacenter IPs. The wrapper therefore re-targets those two account paths to
+the account host when the game posts them to `boomlings.com`, and if
+`getAccountURL.php` comes back blocked or without a URL it answers with
+`https://www.robtopgames.net` (the documented account server) so cloud load
+and save can still reach the account host through the encrypted transport.
+Append `?acctdebug=1` to log each account request's field names and value
+lengths (never the values) and the server reply.
 
 Newgrounds' download page (`www.newgrounds.com/audio/download/<id>`) returns
 403 to datacenter ASNs and to WISP relays, but the actual files live on

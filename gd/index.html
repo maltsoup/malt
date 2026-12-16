@@ -145,7 +145,8 @@ var nativeSetRequestHeader=XMLHttpRequest.prototype.setRequestHeader;
 var workerCooldowns={};
 var nextAccountProxy=0;
 function retryable(st){return st===400||st===401||st===403||st===429||st===503;}
-function secret(init){try{var b=init&&init.body;if(!b)return false;var t=typeof b==="string"?b:new TextDecoder().decode(b);return /(^|&)(gjp2?|password)=/.test(t);}catch(e){return false;}}
+function bodyFormText(b){try{if(b==null)return null;if(typeof b==="string")return b;if(typeof URLSearchParams!=="undefined"&&b instanceof URLSearchParams)return b.toString();if(typeof FormData!=="undefined"&&b instanceof FormData){var p=[];b.forEach(function(v,k){p.push(k+"="+v);});return p.join("&");}if(typeof ArrayBuffer!=="undefined"&&b instanceof ArrayBuffer)return new TextDecoder().decode(new Uint8Array(b));if(typeof ArrayBuffer!=="undefined"&&ArrayBuffer.isView(b))return new TextDecoder().decode(new Uint8Array(b.buffer,b.byteOffset,b.byteLength));return null;}catch(e){return null;}}
+function secret(init){var b=init&&init.body;if(b==null||b==="")return false;var t=bodyFormText(b);if(t===null)return true;return /(^|&)(gjp2?|password)=/.test(t);}
 function accountRequest(target,method){return String(method).toUpperCase()==="POST"&&/GJAccount/i.test(target);}
 function accountDebugEnabled(){return /[?&]debug(=|&|$)/.test(location.search);}
 function accountDebug(base,response){if(!accountDebugEnabled())return;var worker;try{worker=new URL(base).hostname;}catch(e){worker=base;}console.log("[login] Worker: "+worker+" Response: "+response);}
@@ -240,22 +241,106 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
       var url = new URL(value);
       var host = url.hostname.toLowerCase();
       var supported = /(^|\.)boomlings\.com$/.test(host) ||
-        /(^|\.)robtopgames\.(org|com)$/.test(host) ||
+        /(^|\.)robtopgames\.(org|com|net)$/.test(host) ||
         (/(^|\.)newgrounds\.com$/.test(host) && /^\/audio\/download\//i.test(url.pathname)) ||
         /(^|\.)(audio|audio-download)\.ngfiles\.com$/.test(host);
       if (!supported) return null;
       if (url.protocol === 'http:') url.protocol = 'https:';
+      /* RobTop puts account sync/backup on the account server (returned by
+         getAccountURL.php, currently www.robtopgames.net). Boomlings
+         Cloudflare challenges those two paths, so send them to the account
+         host directly. */
+      if (/^(www\.)?boomlings\.com$/i.test(host) &&
+          /^\/database\/accounts\/(syncGJAccountNew|backupGJAccountNew)\.php$/i.test(url.pathname)) {
+        url.hostname = 'www.robtopgames.net';
+      }
       return url.href;
     } catch (e) { return null; }
   }
 
-  function hasSecret(init) {
+  var ACCOUNT_SERVER = 'https://www.robtopgames.net';
+
+  function bodyFormText(body) {
     try {
-      var body = init && init.body;
-      if (!body) return false;
-      var text = typeof body === 'string' ? body : new TextDecoder().decode(body);
-      return /(^|&)(gjp2?|password)=/.test(text);
-    } catch (e) { return false; }
+      if (body == null) return null;
+      if (typeof body === 'string') return body;
+      if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return body.toString();
+      if (typeof FormData !== 'undefined' && body instanceof FormData) {
+        var pairs = [];
+        body.forEach(function (value, key) { pairs.push(key + '=' + value); });
+        return pairs.join('&');
+      }
+      if (typeof ArrayBuffer !== 'undefined' && body instanceof ArrayBuffer) {
+        return new TextDecoder().decode(new Uint8Array(body));
+      }
+      if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(body)) {
+        return new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+
+  function hasSecret(init) {
+    var body = init && init.body;
+    if (body == null || body === '') return false;
+    var text = bodyFormText(body);
+    /* A Request, stream or blob body cannot be inspected synchronously, so
+       never risk handing it to a plain proxy. */
+    if (text === null) return true;
+    return /(^|&)(gjp2?|password)=/.test(text);
+  }
+
+  function accountDebugOn() {
+    return /[?&]acctdebug(=|&|$)/.test(location.search);
+  }
+
+  function accountBodySummary(body) {
+    var text = bodyFormText(body);
+    if (text === null) return 'body=<unreadable>';
+    var parts = text.split('&'), fields = [];
+    for (var i = 0; i < parts.length && i < 32; i++) {
+      var piece = parts[i], eq = piece.indexOf('=');
+      var key = eq < 0 ? piece : piece.slice(0, eq);
+      var value = eq < 0 ? '' : piece.slice(eq + 1);
+      var note = (key.length > 24 ? key.slice(0, 24) + '..' : key) + '=' + value.length;
+      if (/^(gjp2?|password)$/i.test(key)) note += (/^[0-9a-f]{40}$/.test(value) ? ':hex40' : ':NOT-hex40');
+      if (/^accountID$/i.test(key)) note += (/^\d+$/.test(value) ? ':digits' : ':NOT-digits');
+      fields.push(note);
+    }
+    return 'len=' + text.length + ' [' + fields.join(' ') + ']';
+  }
+
+  function accountLogResponse(response) {
+    if (!response) return;
+    var copy = null;
+    try { copy = response.clone(); } catch (e) {}
+    if (!copy) { log('acct <- ' + response.status); return; }
+    copy.text().then(function (text) {
+      var preview = text.length <= 80 ? text : (text.slice(0, 60) + '...(' + text.length + ' bytes)');
+      log('acct <- ' + response.status + ' ' + preview);
+    }, function () { log('acct <- ' + response.status); });
+  }
+
+  function accountServerResponse(original) {
+    log('account server: getAccountURL answered ' + (original && original.status) +
+      '; using ' + ACCOUNT_SERVER);
+    return new Response(ACCOUNT_SERVER, {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'Content-Type': 'text/plain; charset=UTF-8' }
+    });
+  }
+
+  /* The account server address is a fixed protocol value; if boomlings blocks
+     the discovery call (Cloudflare 403 through a relay), answer it locally so
+     sync and backup can still reach the account host. */
+  function withAccountUrl(target, response) {
+    if (!/\/database\/getAccountURL\.php(?:\?|$)/i.test(target) || !response) return Promise.resolve(response);
+    if (!response.ok) return Promise.resolve(accountServerResponse(response));
+    return response.clone().text().then(function (text) {
+      if (/^https?:\/\/\S+$/i.test(String(text || '').trim())) return response;
+      return accountServerResponse(response);
+    }, function () { return response; });
   }
 
   var songSources = Object.create(null);
@@ -559,15 +644,24 @@ XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountSt
         return trySongCandidates(songCandidates(id, target), 0, plainOptions(options));
       });
     }
+    var acctDebug = accountDebugOn() && /\/database\/(?:accounts\/|getAccountURL\.php)/i.test(target);
+    if (acctDebug) log('acct -> ' + method + ' ' + target.replace(/^https?:\/\/[^/]+/, '') +
+      ' ' + accountBodySummary(options && options.body));
     return epoxyFetch(target, options).then(function (response) {
-      return withSongInfo(target, response);
+      return withAccountUrl(target, response).then(function (value) {
+        if (acctDebug) accountLogResponse(value);
+        return withSongInfo(target, value);
+      });
     }).catch(function (error) {
       /* Never hand credentials to an unencrypted relay. Everything else can
          still try the old proxy list if WISP itself is blocked. */
       if (secret) throw error;
       log('plain proxy fallback: ' + (error && error.message || error));
       return nativeFetch(input, init).then(function (response) {
-        return withSongInfo(target, response);
+        return withAccountUrl(target, response).then(function (value) {
+          if (acctDebug) accountLogResponse(value);
+          return withSongInfo(target, value);
+        });
       });
     });
   };
