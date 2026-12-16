@@ -20,6 +20,7 @@ const gtaHfMisses = new Set();
 // and fetch later ranges of the same file straight from it. Only the first
 // range per file spends a resolver request.
 const gtaHfCdnUrls = new Map();
+const gtaHfResolving = new Map();
 const GTA_HF_CDN_TTL = 300000;
 const GTA_HF_CDN_MARGIN = 60000;
 // Hugging Face stores many dataset files as text/plain, but module and
@@ -90,21 +91,41 @@ async function gtaHfFetch(url, request) {
 		if (value) headers.set(name, value);
 	}
 	let response = null;
-	const cached = gtaHfCdnUrls.get(url.pathname);
-	if (cached) {
-		if (cached.until > Date.now()) response = await fetchGtaHfUrl(cached.url, headers);
-		if (response && (response.ok || response.status === 416)) {
-			// reuse the CDN response below
-		} else {
+	for (;;) {
+		const cached = gtaHfCdnUrls.get(url.pathname);
+		if (cached) {
+			if (cached.until > Date.now()) response = await fetchGtaHfUrl(cached.url, headers);
+			if (response && (response.ok || response.status === 416)) break;
 			try {
 				await response?.body?.cancel();
 			} catch {}
 			gtaHfCdnUrls.delete(url.pathname);
 			response = null;
 		}
-	}
-	if (!response) {
+		// Concurrent ranges of the same file (a split demand read or several
+		// prefetch lanes) wait for the first resolver response instead of each
+		// spending a resolver request on the same redirect.
+		const pending = gtaHfResolving.get(url.pathname);
+		if (pending) {
+			if ((await pending) === "failed") return null;
+			continue;
+		}
+		let settlePending = () => {};
+		const gate = new Promise((resolve) => {
+			settlePending = resolve;
+		});
+		gtaHfResolving.set(url.pathname, gate);
 		response = await fetchGtaHfUrl(target, headers);
+		let outcome = "failed";
+		if (response && (response.ok || response.status === 416)) {
+			outcome = "ok";
+			if (response.ok) {
+				rememberGtaHfCdn(url.pathname, target, response.url);
+				if (gtaHfCdnUrls.has(url.pathname)) outcome = "cached";
+			}
+		}
+		gtaHfResolving.delete(url.pathname);
+		settlePending(outcome);
 		if (!response) return null;
 		if (!response.ok && response.status !== 416) {
 			if (response.status === 404 || response.status === 403) {
@@ -115,7 +136,7 @@ async function gtaHfFetch(url, request) {
 			} catch {}
 			return null;
 		}
-		if (response.ok) rememberGtaHfCdn(url.pathname, target, response.url);
+		break;
 	}
 	const out = new Headers();
 	for (const name of [
