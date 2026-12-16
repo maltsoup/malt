@@ -6,9 +6,9 @@
 <title>This site can’t be reached</title>
 <script src="/cover.js?v=5"></script>
 <script>
-// The service worker adds COOP/COEP to this entry page, and the game inside
-// needs SharedArrayBuffer. A page cannot become cross-origin isolated without
-// a fresh navigation, so register the worker and reload once it takes control.
+// The service worker adds COOP/COEP to this entry page, and the game needs
+// SharedArrayBuffer. A page cannot become cross-origin isolated without a
+// fresh navigation, so register the worker and reload once it takes control.
 // Only the top-level page does this: inside the launcher's app frame the
 // top-level page is already isolated, and its own code handles any reload.
 (() => {
@@ -67,48 +67,43 @@
   html, body {
     margin: 0;
     height: 100%;
+    background: #fff;
     overflow: hidden;
-    background: #fff;
   }
 
-  #gta-error-frame {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: #fff;
-  }
-
-  /* Hidden until Ctrl is tapped twice. Visibility (not display or src
-     changes) keeps the iframe alive and preserves its state across hide/show. */
-  #gta-overlay {
+  /* The game is injected straight into this page, not framed. The cover is a
+     plain element above it, so /gta/ contains no frames at all. */
+  #gta-cover {
     position: fixed;
     inset: 0;
     z-index: 2147483647;
-    background: #0f111a;
-    visibility: hidden;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  #gta-overlay.visible {
-    visibility: visible;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  #gta-overlay iframe {
     display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: #0f111a;
+    overflow: auto;
+    background: #fff;
+  }
+
+  #gta-cover[hidden] {
+    display: none;
+  }
+
+  #gta-root {
+    position: fixed;
+    inset: 0;
+  }
+
+  #gta-root[hidden] {
+    display: none;
+  }
+
+  /* While the cover is up the game must neither paint nor take input. */
+  #gta-root[data-covered] {
+    visibility: hidden;
   }
 
   #gta-status {
-    position: absolute;
+    position: fixed;
     inset: 0;
+    z-index: 2147483646;
     display: none;
     align-items: center;
     justify-content: center;
@@ -126,34 +121,21 @@
 </style>
 </head>
 <body>
-<iframe id="gta-error-frame" title="This site can’t be reached"></iframe>
-
-<div id="gta-overlay" aria-hidden="true">
-  <iframe
-    id="gta-frame"
-    title="GTA V"
-    allow="fullscreen *; autoplay *; clipboard-read *; clipboard-write *; gamepad *; microphone *; camera *; display-capture *; web-share *"
-    allowfullscreen
-  ></iframe>
-  <div id="gta-status" role="status" aria-live="polite"></div>
-</div>
+<div id="gta-cover" aria-hidden="false"></div>
+<div id="gta-root" hidden></div>
+<div id="gta-status" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
-  const overlay = document.getElementById('gta-overlay');
-  const frame = document.getElementById('gta-frame');
+  const cover = document.getElementById('gta-cover');
+  const root = document.getElementById('gta-root');
   const status = document.getElementById('gta-status');
-  const errorFrame = document.getElementById('gta-error-frame');
-  if (!overlay || !frame || !status || !errorFrame) return;
-  // Use the inlined Chrome clone instead of loading fake-error.html as a
-  // second request, which a school filter can delay or block.
-  try {
-    if (window.maltCover?.errorHtml) {
-      errorFrame.srcdoc = window.maltCover.errorHtml(location.hostname || '');
-    } else {
-      errorFrame.src = '/fake-error.html?v=5';
-    }
-  } catch {}
+  if (!cover || !root || !status) return;
+
+  // The cover's Chrome error markup is rendered into a shadow root so the
+  // game's stylesheet (which restyles html, body and everything else) can
+  // neither change the cover nor be changed by it.
+  const coverRoot = cover.attachShadow({ mode: 'open' });
 
   // The game's own page. Everything it loads is rooted at /b/ and /data/ on
   // this origin: the service worker proxies those paths to the upstream
@@ -251,6 +233,7 @@
       (trigger === 'reload' || trigger === 'both') && navigationReloaded()
     );
   }
+
   let loaded = false;
   let loading = false;
   let started = false;
@@ -259,44 +242,129 @@
     ? location.hostname || document.title
     : 'GTA V';
 
-  function onFrameLoad() {
-    if (!started) return;
-    loaded = true;
-    loading = false;
-    status.classList.remove('visible');
-    status.textContent = '';
-    // If the cover came back while the game was still booting, keep the
-    // keyboard on the error page instead of letting the game grab focus.
-    if (!overlay.classList.contains('visible')) return;
+  // Draw the inlined Chrome error clone straight into the shadow root
+  // instead of a frame. cover.js hands over the full document markup; take
+  // its stylesheet, adapt the page-level selectors to the shadow host, and
+  // move the body content in.
+  function renderCover() {
+    const html = window.maltCover?.errorHtml?.(location.hostname || '');
+    if (!html) {
+      cover.textContent = 'This site can’t be reached';
+      return;
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sheet = document.createElement('style');
+    let css = '';
+    for (const style of doc.querySelectorAll('head style')) {
+      css += style.textContent + '\n';
+    }
+    // `body { … }` and `html { … }` become `:host { … }`; the original page
+    // had html at 125% and body at 75% of that, so pin the resulting 15px.
+    sheet.textContent =
+      css.replace(/^([ \t]*)(html|body)(?=[\s,{])/gm, '$1:host') +
+      '\n:host { font-size: 15px; }\n';
+    coverRoot.appendChild(sheet);
+
+    const host = doc.getElementById('failed-host');
+    if (host && location.hostname) host.textContent = location.hostname;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'neterror';
+    for (const node of Array.from(doc.body.childNodes)) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'SCRIPT') continue;
+      wrapper.appendChild(document.importNode(node, true));
+    }
+    coverRoot.appendChild(wrapper);
+
+    coverRoot
+      .querySelector('#reload-button')
+      ?.addEventListener('click', () => location.reload());
+
+    const errorPage = wrapper.querySelector('#main-frame-error');
+    const detailsButton = wrapper.querySelector('#details-button');
+    const toggleDetails = () => {
+      if (!errorPage) return;
+      const showing = errorPage.classList.toggle('showing-details');
+      if (detailsButton) detailsButton.textContent = showing ? 'Hide details' : 'Details';
+    };
+    detailsButton?.addEventListener('click', toggleDetails);
+    wrapper.querySelector('#details-link')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      toggleDetails();
+    });
+    wrapper.querySelector('#diagnose-link')?.addEventListener('click', (event) => {
+      event.preventDefault();
+    });
+  }
+
+  // Copy the upstream page into this document: its styles into the head,
+  // its markup into #gta-root, then its scripts, so the engine finds its
+  // canvas and loading screen exactly where it expects them.
+  function injectGame(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    for (const style of doc.querySelectorAll('head style')) {
+      const el = document.createElement('style');
+      el.setAttribute('data-gta-game', '');
+      el.textContent = style.textContent;
+      document.head.appendChild(el);
+    }
+    const scripts = [];
+    for (const node of Array.from(doc.body.childNodes)) {
+      if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'SCRIPT') {
+        scripts.push(node);
+        continue;
+      }
+      root.appendChild(document.importNode(node, true));
+    }
+    root.hidden = false;
+    for (const node of scripts) {
+      const el = document.createElement('script');
+      for (const attr of node.attributes) el.setAttribute(attr.name, attr.value);
+      el.textContent = node.textContent;
+      document.body.appendChild(el);
+    }
+  }
+
+  function focusGame() {
+    const canvas = root.querySelector('#canvas');
     try {
-      frame.focus();
+      (canvas || root).focus?.({ preventScroll: true });
+    } catch {}
+    if (canvas && document.activeElement !== canvas) {
+      try {
+        canvas.focus();
+      } catch {}
+    }
+  }
+
+  let coverFocusTimer = 0;
+
+  function focusCover() {
+    if (cover.hidden) return;
+    // Do not steal focus from the error page's own buttons.
+    let inside = false;
+    try {
+      inside = document.activeElement === cover;
+    } catch {}
+    if (inside) return;
+    try {
+      document.body.tabIndex = -1;
+      document.body.focus({ preventScroll: true });
     } catch {}
   }
 
-  function startApp() {
-    status.textContent = 'Starting GTA V…';
-    status.classList.add('visible');
-    // The page is fetched and served as srcdoc so its document stays on
-    // about:srcdoc instead of a normal page, and its /b/ and /data/ asset
-    // requests stay on this origin where the worker can proxy them. Wait for
-    // that worker if this frame loaded before it took control: without it
-    // those asset requests would 404 and the game would never start.
-    whenProxied()
-      .then(() => fetch(APP_URL, { credentials: 'omit', cache: 'no-store' }))
-      .then((response) => {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.text();
-      })
-      .then((html) => {
-        frame.srcdoc = stripAds(html);
-      })
-      .catch(() => {
-        loading = false;
-        started = false;
-        status.classList.add('visible');
-        status.textContent =
-          'Couldn’t start GTA V. Tap Ctrl twice to try again.';
-      });
+  // The hidden game can try to pull focus back to its canvas (it does that
+  // when it finishes loading). Keep focus on this page while covered so
+  // Ctrl Ctrl keeps reaching the gesture handler.
+  function startCoverFocusGuard() {
+    focusCover();
+    if (coverFocusTimer) return;
+    coverFocusTimer = setInterval(focusCover, 300);
+  }
+
+  function stopCoverFocusGuard() {
+    if (coverFocusTimer) clearInterval(coverFocusTimer);
+    coverFocusTimer = 0;
   }
 
   function whenProxied() {
@@ -316,51 +384,45 @@
     });
   }
 
-  let coverFocusTimer = 0;
-
-  function focusCover() {
-    if (overlay.classList.contains('visible')) return;
-    // Focus already belongs to the error page (even its Reload button); do
-    // not keep resetting it to the document body. Check the frame's own
-    // document: the iframe element can be active while its window is not.
-    let inside = false;
-    try {
-      inside = !!errorFrame.contentDocument?.hasFocus?.();
-    } catch {}
-    if (inside) return;
-    try {
-      errorFrame.focus({ preventScroll: true });
-    } catch {}
-    try {
-      errorFrame.contentWindow?.focus();
-    } catch {}
-  }
-
-  // The hidden game can pull focus back into itself after the cover returns.
-  // Keep the visible error frame focused so Ctrl Ctrl reaches its listener.
-  function startCoverFocusGuard() {
-    focusCover();
-    if (coverFocusTimer) return;
-    coverFocusTimer = setInterval(focusCover, 300);
-  }
-
-  function stopCoverFocusGuard() {
-    if (coverFocusTimer) clearInterval(coverFocusTimer);
-    coverFocusTimer = 0;
+  function startApp() {
+    status.textContent = 'Starting GTA V…';
+    status.classList.add('visible');
+    // Wait for the worker if this page loaded before it took control: without
+    // it the game's /b/ and /data/ requests would 404 and it would never start.
+    whenProxied()
+      .then(() => fetch(APP_URL, { credentials: 'omit', cache: 'no-store' }))
+      .then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then((html) => {
+        injectGame(stripAds(html));
+        loaded = true;
+        loading = false;
+        status.classList.remove('visible');
+        status.textContent = '';
+        // If the cover came back while the game was still booting, keep it up
+        // instead of handing it the keyboard.
+        if (!cover.hidden) return;
+        focusGame();
+      })
+      .catch(() => {
+        loading = false;
+        started = false;
+        status.classList.remove('visible');
+        status.textContent = '';
+      });
   }
 
   function show() {
     stopCoverFocusGuard();
-    overlay.classList.add('visible');
-    overlay.setAttribute('aria-hidden', 'false');
-    errorFrame.hidden = true;
-    errorFrame.inert = true;
-    frame.inert = false;
+    cover.hidden = true;
+    cover.setAttribute('aria-hidden', 'true');
+    root.removeAttribute('data-covered');
+    root.inert = false;
     if (fakeEnabled) markRevealed();
     if (loaded) {
-      try {
-        frame.focus();
-      } catch {}
+      focusGame();
       return;
     }
     if (!loading) {
@@ -369,39 +431,26 @@
       startApp();
     }
     try {
-      document.body.tabIndex = -1;
       document.body.focus({ preventScroll: true });
     } catch {}
   }
 
   function hide() {
-    overlay.classList.remove('visible');
-    overlay.setAttribute('aria-hidden', 'true');
-    errorFrame.hidden = false;
-    errorFrame.inert = false;
-    // Keep the hidden game from taking focus back: Ctrl Ctrl has to reach this
-    // page (or the error frame) while the cover is up, not the game beneath it.
-    frame.inert = true;
-    if (document.activeElement === frame) {
-      try {
-        frame.blur();
-      } catch {}
-    }
+    cover.hidden = false;
+    cover.setAttribute('aria-hidden', 'false');
+    root.setAttribute('data-covered', '');
+    root.inert = true;
+    // Pointer lock belongs to the game; drop it so the mouse stays on the
+    // cover instead of driving a hidden engine.
+    try {
+      document.exitPointerLock?.();
+    } catch {}
     try {
       document.body.tabIndex = -1;
       document.body.focus({ preventScroll: true });
     } catch {}
     startCoverFocusGuard();
   }
-
-  frame.addEventListener('load', onFrameLoad);
-
-  window.addEventListener('message', (event) => {
-    if (event.source !== errorFrame.contentWindow) return;
-    const type = event.data && event.data.type;
-    if (type === 'malt-fake-reveal') show();
-    else if (type === 'malt-fake-reload') location.reload();
-  });
 
   // The launcher's whole-page cover owns the reveal when a GTA layer is
   // restored after a reload. Start the game when that cover is dismissed.
@@ -413,9 +462,14 @@
 
   let ctrlTaps = 0;
   let ctrlTimer = 0;
-  document.addEventListener(
+
+  // While the cover is up the game must not see gameplay keys; while the
+  // game is visible the gesture must not steal its Ctrl. Handle both on the
+  // window in the capture phase, before the engine's own listeners.
+  window.addEventListener(
     'keydown',
     (event) => {
+      if (cover.hidden) return;
       if (
         event.key === 'Control' &&
         !event.repeat &&
@@ -433,19 +487,45 @@
             ctrlTaps = 0;
           }, 700);
         }
+        event.stopImmediatePropagation();
         return;
       }
       ctrlTaps = 0;
       clearTimeout(ctrlTimer);
+      event.stopImmediatePropagation();
     },
     true,
   );
 
+  // Touch-only devices have no Ctrl key. Keep the two-tap fallback there so
+  // the cover can still be revealed, but never reveal on a mouse double-click.
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    let pageTaps = 0;
+    let pageTapTimer = 0;
+    cover.addEventListener('click', (event) => {
+      const path = event.composedPath ? event.composedPath() : [];
+      const onControl = path.some(
+        (node) => node?.tagName === 'A' || node?.tagName === 'BUTTON',
+      );
+      if (onControl) return;
+      pageTaps += 1;
+      clearTimeout(pageTapTimer);
+      if (pageTaps >= 2) {
+        pageTaps = 0;
+        show();
+      } else {
+        pageTapTimer = setTimeout(() => {
+          pageTaps = 0;
+        }, 500);
+      }
+    });
+  }
+
   // With the fake error setting on, leaving and returning to the tab brings
-  // back the error page when Show it again includes tab changes. Do the work
-  // on the visible event instead of hiding immediately: a normal navigation
-  // also makes the old document hidden, and clearing the reveal state there
-  // would make the next page in the same tab ask for Ctrl again.
+  // back the cover when Show it again includes tab changes. Do the work on the
+  // visible event instead of hiding immediately: a normal navigation also
+  // makes the old document hidden, and clearing the reveal state there would
+  // make the next page in the same tab ask for Ctrl again.
   let pageWasHidden = document.hidden;
   document.addEventListener('visibilitychange', () => {
     const wasHidden = pageWasHidden;
@@ -463,28 +543,35 @@
     // Some fullscreen transitions emit visibilitychange while the page is
     // still visible. Put the keyboard back on this page so the Ctrl gesture
     // works again. When hide() just showed the cover, it already focused the
-    // error frame; focusing the body here would take that focus away.
+    // body; focusing it again here is harmless but skip to keep one owner.
     if (covered) return;
-    try {
-      document.body.tabIndex = -1;
-      document.body.focus({ preventScroll: true });
-    } catch {}
+    if (!cover.hidden) startCoverFocusGuard();
+    else {
+      try {
+        document.body.focus({ preventScroll: true });
+      } catch {}
+    }
   });
 
-  // With the fake error setting off there is nothing to reveal: start the game
-  // right away. The same applies when this tab already revealed the cover and
-  // the user only clicked through to another page. While a parent whole-page
-  // cover is up, hide this page's own error frame and wait for its reveal.
+  renderCover();
+
+  // With the fake error setting off there is nothing to reveal: start the
+  // game right away. The same applies when this tab already revealed the
+  // cover and the user only clicked through to another page. While a parent
+  // whole-page cover is up, hide this page's own cover and wait for its
+  // reveal.
   // Signed-out visitors never reach this script because cover.js stops the
   // parser and shows the login gate instead.
   if (parentCovering) {
-    errorFrame.hidden = true;
+    cover.hidden = true;
   } else if (!shouldCoverOnLoad() && window.maltCover?.hasToken?.()) {
     show();
+  } else {
+    startCoverFocusGuard();
   }
 
-  // Keep the keyboard on this page until the cover iframe takes focus, so the
-  // Ctrl gesture works even before the error page has loaded.
+  // Keep the keyboard on this page until the cover takes focus, so the Ctrl
+  // gesture works even before the cover markup has settled.
   try {
     document.body.tabIndex = -1;
     document.body.focus({ preventScroll: true });

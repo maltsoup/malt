@@ -21,9 +21,10 @@ Geometry Dash, GTA V and Files.
 - `files.js` — storage UI and presigned upload/download handling.
 - `gd/index.html` — local copy of the Geometry Dash webport page; its
   original base href loads the game assets from jsDelivr.
-- `gta/index.html` — fake-error entry page for the GTA V web port. It shows
-  the local error page and starts the upstream game page in a same-origin
-  frame after double-Ctrl; the service worker proxies the game's `/b/` and
+- `gta/index.html` — fake-error entry page for the GTA V web port. It draws
+  the Chrome error cover in a shadow root and, after double-Ctrl, injects the
+  upstream game page's styles, markup and script straight into this document
+  (no frames at all), while the service worker proxies the game's `/b/` and
   `/data/` requests from `fiveplay.lol`.
 - `xcloud/index.html` — fake-error entry page for xCloud. It shows the
   local error page and loads the app into a hidden overlay after double-Ctrl.
@@ -245,14 +246,18 @@ or interferes with fullscreen.
 The **GTA V** card opens `/gta/`, which uses the same own-cover entry as
 `/xcloud/`: with **Fake NAME NOT RESOLVED** on, it shows the local error page
 and fetches the upstream `https://fiveplay.lol/v1.html` page only after
-double-Ctrl, serving it to the overlay frame as `srcdoc`. No game request is
-made before the reveal, and a same-tab reveal carries over so clicking the
-card from an already-revealed launcher starts the game directly.
+double-Ctrl. The game is not framed: its `<style>`, markup and module script
+are injected straight into the `/gta/` document (`#gta-root`), so the page
+contains no iframes or other embedded documents at all. The Chrome error
+cover is rendered into a shadow root above it, so the game's own stylesheet
+cannot restyle the cover and the cover cannot leak styles into the game. No
+game request is made before the reveal, and a same-tab reveal carries over so
+clicking the card from an already-revealed launcher starts the game directly.
 
 The upstream engine refuses to start unless it is cross-origin isolated: it
 needs `SharedArrayBuffer`, and a cross-origin frame can never be isolated, no
-matter what headers it sends. The game page is therefore loaded on this
-origin and its `/b/` and `/data/` requests are proxied to `fiveplay.lol` by
+matter what headers it sends. The game page is therefore part of this origin,
+and its `/b/` and `/data/` requests are proxied to `fiveplay.lol` by
 the service worker (`sw/routes/main.js`), streaming range responses through
 instead of buffering them. `/gta/` also gets COOP/COEP from the worker, both
 for standalone visits and inside the **Keep same URL** layer, so the game
