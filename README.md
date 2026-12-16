@@ -282,7 +282,9 @@ by `sw/routes/main.js`, which maps each URL path directly to the same path in
 the dataset and forwards Range requests (keeping `206 Partial Content`). If a
 file is absent or Hugging Face fails, the request falls back to `fiveplay.lol`
 through the same Wisp worker, so a partial upload or mirror outage never
-blocks the game. The engine's `POST /data/batch` requests and generated
+blocks the game. The service worker reuses Hugging Face's signed CDN URL for
+later ranges of the same file, so repeated range reads of a large archive do
+not exhaust Hugging Face's unauthenticated resolver rate limit. The engine's `POST /data/batch` requests and generated
 `/data/batchc/<hash>.bin` cache files are relayed the same way (request body,
 `X-Run-Lengths` and response bytes preserved), since those batches depend on
 the upstream build's data version and are not in the static mirror. `/gta/`,

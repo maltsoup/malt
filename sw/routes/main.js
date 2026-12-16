@@ -14,6 +14,14 @@ const GTA_HF_BASE =
 	"https://huggingface.co/datasets/maltsoup/gta5webport-assets/resolve/main/";
 const GTA_HF_TIMEOUT = 30000;
 const gtaHfMisses = new Set();
+// Hugging Face's unauthenticated resolver quota is 3000 requests per 300 s.
+// The game reads a large archive in many small ranges (the boot set alone has
+// over 2200), so keep the signed CDN URL each resolver response redirects to
+// and fetch later ranges of the same file straight from it. Only the first
+// range per file spends a resolver request.
+const gtaHfCdnUrls = new Map();
+const GTA_HF_CDN_TTL = 300000;
+const GTA_HF_CDN_MARGIN = 60000;
 // Hugging Face stores many dataset files as text/plain, but module and
 // classic workers reject scripts unless they are served with a JavaScript
 // MIME type. Map the game's file types explicitly so the engine loads the
@@ -40,20 +48,23 @@ const GTA_MIME_TYPES = {
 	webm: "video/webm",
 };
 
-async function gtaHfFetch(url, request) {
-	if (url.pathname.startsWith("/data/batch")) return null;
-	if (gtaHfMisses.has(url.pathname)) return null;
-	const target = GTA_HF_BASE + url.pathname.replace(/^\/+/, "");
-	const headers = new Headers();
-	for (const name of ["range", "if-range", "accept"]) {
-		const value = request.headers.get(name);
-		if (value) headers.set(name, value);
-	}
+function rememberGtaHfCdn(pathname, target, responseUrl) {
+	if (!responseUrl || responseUrl === target) return;
+	let until = Date.now() + GTA_HF_CDN_TTL;
+	try {
+		const expires = Number(new URL(responseUrl).searchParams.get("Expires"));
+		if (Number.isFinite(expires) && expires > 0) {
+			until = expires * 1000 - GTA_HF_CDN_MARGIN;
+		}
+	} catch {}
+	if (until > Date.now()) gtaHfCdnUrls.set(pathname, { url: responseUrl, until });
+}
+
+async function fetchGtaHfUrl(target, headers) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), GTA_HF_TIMEOUT);
-	let response;
 	try {
-		response = await fetch(target, {
+		return await fetch(target, {
 			method: "GET",
 			headers,
 			mode: "cors",
@@ -63,18 +74,48 @@ async function gtaHfFetch(url, request) {
 			signal: controller.signal,
 		});
 	} catch (e) {
+		return null;
+	} finally {
 		clearTimeout(timer);
-		return null;
 	}
-	clearTimeout(timer);
-	if (!response.ok && response.status !== 416) {
-		if (response.status === 404 || response.status === 403) {
-			gtaHfMisses.add(url.pathname);
+}
+
+async function gtaHfFetch(url, request) {
+	if (url.pathname.startsWith("/data/batch")) return null;
+	if (gtaHfMisses.has(url.pathname)) return null;
+	const target = GTA_HF_BASE + url.pathname.replace(/^\/+/, "");
+	const headers = new Headers();
+	for (const name of ["range", "if-range", "accept"]) {
+		const value = request.headers.get(name);
+		if (value) headers.set(name, value);
+	}
+	let response = null;
+	const cached = gtaHfCdnUrls.get(url.pathname);
+	if (cached) {
+		if (cached.until > Date.now()) response = await fetchGtaHfUrl(cached.url, headers);
+		if (response && (response.ok || response.status === 416)) {
+			// reuse the CDN response below
+		} else {
+			try {
+				await response?.body?.cancel();
+			} catch {}
+			gtaHfCdnUrls.delete(url.pathname);
+			response = null;
 		}
-		try {
-			await response.body?.cancel();
-		} catch {}
-		return null;
+	}
+	if (!response) {
+		response = await fetchGtaHfUrl(target, headers);
+		if (!response) return null;
+		if (!response.ok && response.status !== 416) {
+			if (response.status === 404 || response.status === 403) {
+				gtaHfMisses.add(url.pathname);
+			}
+			try {
+				await response.body?.cancel();
+			} catch {}
+			return null;
+		}
+		if (response.ok) rememberGtaHfCdn(url.pathname, target, response.url);
 	}
 	const out = new Headers();
 	for (const name of [
