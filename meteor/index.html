@@ -284,7 +284,7 @@
     <button class="btn btn-primary flush" id="retry" type="button" hidden>Try again</button>
     <p class="foot">
       Open a singleplayer world, then press <kbd>Right Shift</kbd> for Meteor.<br>
-      <a href="https://github.com/Down1oads/METEORWEB" target="_blank" rel="noreferrer">Unofficial fan port</a>
+      Unofficial fan port
     </p>
   </div>
 
@@ -341,11 +341,11 @@
       maxBytes: 20 * 1024 * 1024,
     },
     {
-      name: 'GitHub Pages',
+      name: 'CDN mirror 1',
       base: 'https://down1oads.github.io/METEORWEB/game/',
     },
     {
-      name: 'raw GitHub',
+      name: 'CDN mirror 2',
       base: 'https://raw.githubusercontent.com/Down1oads/METEORWEB/' + COMMIT + '/game/',
     },
   ];
@@ -752,8 +752,7 @@
       error.textContent = 'Could not load the game: ' + e.message;
       status.textContent = 'Download failed.';
       hint.hidden = false;
-      hint.innerHTML = 'Check the connection and try again, or ' +
-        '<a href="https://down1oads.github.io/METEORWEB/" target="_blank" rel="noreferrer">open the original page</a>.';
+      hint.textContent = 'Check the connection and try again.';
       retry.hidden = false;
     }
   }
