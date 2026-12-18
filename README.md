@@ -4,7 +4,7 @@ A minimal private launcher: signed-out visitors see a fake DNS error until
 they double-tap Ctrl (or tap twice on a touch-only device), then a flat dark
 background with centered “coming soon” text and a white login button.
 Signed-in visitors get app cards for unkernel, AnuraOS, xCloud, Meteor,
-Geometry Dash, GTA V and Files.
+GTA V and Files.
 
 ## Files
 
@@ -19,8 +19,6 @@ Geometry Dash, GTA V and Files.
 - `gate.js` — session check for the entry pages.
 - `files.html` — the signed-in file storage page.
 - `files.js` — storage UI and presigned upload/download handling.
-- `gd/index.html` — local copy of the Geometry Dash webport page; its
-  original base href loads the game assets from jsDelivr.
 - `gta/index.html` — fake-error entry page for the GTA V web port. It draws
   the Chrome error cover in a shadow root and, after double-Ctrl, fetches the
   original `https://fiveplay.lol/v1.html` through the Wisp proxy and injects
@@ -78,13 +76,13 @@ password field has an eye button to show or hide the password.
 
 Once the signed-out cover is revealed, the homepage shows only “coming soon”
 and the login button. After signing in, the unkernel, AnuraOS, xCloud,
-Meteor, Geometry Dash, GTA V and Files cards appear and “coming soon”
+Meteor, GTA V and Files cards appear and “coming soon”
 disappears.
 The login state is shared across the origin through Supabase's
 `localStorage` session.
 
 Every entry page — `/`, `/unkernel/` (including its probe pages), `/anura/`,
-`/files.html`, `/browser/`, `/xcloud/`, `/gta/`, `/meteor/` and `/gd/` — checks for a
+`/files.html`, `/browser/`, `/xcloud/`, `/gta/` and `/meteor/` — checks for a
 stored session before its own scripts run. Without one, `cover.js` appends a
 full-screen copy of the fake `ERR_NAME_NOT_RESOLVED` page and calls
 `window.stop()`, so the real page body, game bundles and downloads never
@@ -147,10 +145,10 @@ The same-URL launcher is opt-in. A signed-in user can open **Settings**
 default. When it is on, same-origin links on the homepage open in a
 full-screen layer over the launcher, so the address bar stays on the
 launcher URL. That currently covers **unkernel**, **AnuraOS**, **xCloud**,
-**Meteor**, **Files**, **Geometry Dash** and **GTA V**. The app cards stop
+**Meteor**, **Files** and **GTA V**. The app cards stop
 being links and expose no target URL while the same-URL layer is on (their
 real `href`s return when the setting is turned off), so the browser's link
-preview/status bar and link-blocking extensions do not see `/gd/` and the
+preview/status bar and link-blocking extensions do not see app paths and the
 like. Other external links, downloads, and
 Ctrl/Cmd/middle-click keep their normal browser behavior. The **← Malt**
 button in the top-right closes the layer. The first launch may reload once
@@ -345,109 +343,9 @@ port, not an official Meteor or Mojang release.
 
 ## Geometry Dash
 
-The **Geometry Dash** card opens a local copy of the browser webport at
-`/gd/`. With **Keep same URL** on it runs inside Malt's full-screen app
-layer; with the setting off it navigates to `/gd/` like a normal page. The
-page keeps the webport's original
-`<base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">`,
-so the game's WASM, data chunks and other runtime files load from jsDelivr
-exactly as they do on <https://gd-webport.pages.dev/>. In the layer the
-launcher URL stays put and **← Malt** returns to the homepage. When the
-fake error cover is on, it covers the game too.
-
-The game's own root-scoped shell service worker is intentionally not
-registered in this copy: on Malt that scope belongs to `anura-sw.js`. The
-loader still caches the game chunks in Cache Storage. The webport source is
-[Ale7208/Geometry-Dash-Webport](https://github.com/Ale7208/Geometry-Dash-Webport);
-the asset source is
-[Ale7208/geometry-dash-wasm](https://github.com/Ale7208/geometry-dash-wasm).
-
-### Online levels and accounts
-
-Boomlings blocks requests from cloud/datacenter ASNs, so the webport's plain
-CORS proxies cannot load online levels or complete a login. This copy adds
-[epoxy](https://github.com/MercuryWorkshop/epoxy-tls): TLS runs inside
-WebAssembly and is tunneled over a
-[WISP](https://github.com/MercuryWorkshop/wisp-protocol) relay, while the
-relay only forwards encrypted bytes. The TLS session still ends in this page,
-so a relay cannot read passwords, session tokens or level data. The client is
-vendored at `libs/epoxy/epoxy-bundled.js` (the minimal epoxy build,
-AGPL-3.0-only; see `libs/epoxy/LICENSE` and
-<https://github.com/MercuryWorkshop/epoxy-tls>). The 300 MB game payload is
-still loaded from jsDelivr and is not copied here.
-
-`gd/index.html` tries the encrypted transport first for `boomlings.com`,
-RobTop's account-sync hosts (`robtopgames.net` / `.org` / `.com`, currently
-`https://www.robtopgames.net` from `getAccountURL.php`) and Newgrounds audio
-downloads (`newgrounds.com` and `ngfiles.com`), and falls back to the old
-proxy list for everything else. A body containing `password` or `gjp2` is
-never handed to a plain proxy, even when every WISP relay is unreachable. That
-includes `Request`, stream, `Blob`, `FormData`, `URLSearchParams` and buffer
-bodies: if the body cannot be read as form text it is treated as secret.
-
-Boomlings Cloudflare-challenges `getAccountURL.php` and the
-`database/accounts/syncGJAccountNew.php` / `backupGJAccountNew.php` paths for
-datacenter IPs. The wrapper therefore re-targets those two account paths to
-the account host when the game posts them to `boomlings.com`, and if
-`getAccountURL.php` comes back blocked or without a URL it answers with
-`https://www.robtopgames.net` (the documented account server) so cloud load
-and save can still reach the account host through the encrypted transport.
-Append `?acctdebug=1` to log each account request's field names and value
-lengths (never the values) and the server reply.
-
-Newgrounds' download page (`www.newgrounds.com/audio/download/<id>`) returns
-403 to datacenter ASNs and to WISP relays, but the actual files live on
-`audio.ngfiles.com`, which works through the relay. The `getGJSongInfo.php`
-response includes the real file URL in field 10 (usually RobTop's mirror at
-`geometrydashcontent.b-cdn.net`, or `audio.ngfiles.com` for songs RobTop does
-not mirror). A download from `newgrounds.com/audio/download/<id>` tries that
-URL first, then the RobTop mirror, then Newgrounds itself; if the game skipped
-the info call, the wrapper requests it once. The `ngfiles.com` path goes
-through the encrypted transport; the RobTop mirror goes through the CORS proxy
-list.
-
-This build uses `wss://wisp.freewisp.org/` as its only WISP relay. Any old
-`localStorage.gdWispUrl` value is removed on load, and the old `?wisp=` /
-`?relay=` overrides are gone. `?netdebug=1` shows a small transport badge and
-logs each attempt to the console.
-
-### Jukebox and local songs
-
-Press **Tab** in the game to open the tools menu, then choose **Jukebox**.
-The Jukebox is a small standalone tool, not a mod loader: it keeps an MP3
-library in this browser and serves those bytes when the game asks for a
-Newgrounds song. Files never leave the browser, and no account body is
-involved.
-
-- Add songs with an MP3 file, an MP3 URL, or a Newgrounds ID. **Check &
-  download** uses the same field-10 / RobTop mirror / Newgrounds chain as the
-  game, through the encrypted transport.
-- Level song IDs appear in the list when an online level page loads. The level
-  response embeds its `SongInfoObject`, so the Jukebox also captures IDs for
-  levels that never call `getGJSongInfo`.
-- Open the Jukebox for a listed song ID to see its **NONGs** from the same
-  Song File Hub and Auto Nong indexes used by the fleym.nongd Jukebox mod
-  (`FlafyDev/auto-nong-indexes` v2). Search by song or artist, then press
-  **Download & use** on a hosted entry. The level's normal download action
-  then receives those stored bytes; its name and artist are shown on the level
-  page. YouTube-only entries are listed but cannot be downloaded, matching the
-  mod.
-- The indexes are fetched directly in a hidden same-origin frame, not through
-  the game's CORS relays. They are cached in IndexedDB database
-  `gdjukebox_indexes` for 24 hours; **Refresh** downloads both lists again.
-- Select a library song, then press **Use** on an ID to replace it.
-  **Use for every song** replaces every Newgrounds download instead.
-- Replacement also applies to a song the game has already cached:
-  `<id>.mp3` files in the virtual filesystem are overwritten in place, and
-  the decoded audio buffer is refreshed. Removing a mapping deletes the
-  cached replacement so the original song can be downloaded again.
-- The library uses IndexedDB database `gdmods` (stores `songs` and `blobs`);
-  settings live in `localStorage.gd.jukebox.v1`, with the old
-  `gdmods.settings.v1` value migrated on first use. Recent level IDs use
-  `localStorage.gd.jukebox.recent.v1`. **Clear songs** in the tools menu
-  removes all downloaded songs.
-- While the Jukebox is open, game keyboard input is paused; Tab cycles
-  controls inside the panel and Escape closes it.
+Geometry Dash is no longer hosted on the Malt site. The standalone public
+GitHub Pages copy lives at <https://maltsoup.github.io/gd/> (repository:
+<https://github.com/maltsoup/gd>).
 
 ## AnuraOS
 
