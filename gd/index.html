@@ -495,7 +495,7 @@ async function __gdNgGetSongInfoLink(songId) {
     __gdNgSongInfoAt.delete(songId);
   }
 
-  var body = 'secret=Wmfd2893gb&songID=' + encodeURIComponent(String(songId)) + '&gameVersion=22&binaryVersion=51&dvs=3';
+  var body = 'secret=Wmfd2893gb7&songID=' + encodeURIComponent(String(songId)) + '&gameVersion=22&binaryVersion=51&dvs=3';
   var response = await __gdNgOriginalBeforeSongCapture(
     'https://www.boomlings.com/database/getGJSongInfo.php',
     {
