@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head>
 
-<meta charset="utf-8"><script src="/cover.js?v=5"></script><script defer src="/vendor/supabase.js?v=2.120.0"></script><script defer src="/auth-client.js?v=1"></script><script defer src="/gate.js?v=2"></script><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="preconnect" href="https://raw.githubusercontent.com"><script async src="https://www.googletagmanager.com/gtag/js?id=G-8K9SYB8360"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-8K9SYB8360');</script><base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="preconnect" href="https://raw.githubusercontent.com"><script async src="https://www.googletagmanager.com/gtag/js?id=G-8K9SYB8360"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-8K9SYB8360');</script><base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">
 <script>
 (function () {
   window.gdInLevel = false;
@@ -35,14 +35,8 @@
           name = '';
           for (var i = 0; i < soundIds.length; i++) {
             var sound = sounds[soundIds[i]];
-            if (!sound || sound.buf !== buffer) continue;
-            /* The loader keeps the decoded sound under .path; .name only exists
-               on older builds. Without this fallback no sound is ever matched,
-               so gdInLevel stays false and the in-level cursor is never hidden. */
-            var label = (typeof sound.name === 'string' && sound.name) ? sound.name
-              : (typeof sound.path === 'string' ? sound.path : '');
-            if (label) {
-              name = label.replace(/^.*[\\/]/, '').toLowerCase();
+            if (sound && sound.buf === buffer && typeof sound.name === 'string') {
+              name = sound.name.replace(/^.*[\\/]/, '').toLowerCase();
               break;
             }
           }
@@ -74,21 +68,15 @@
   function updateCursor() {
     var canvas = getCanvas();
     if (!canvas) return;
-    var app = document.getElementById('app');
-    var shouldHide = false;
     try {
       var audio = window.Module && window.Module.__gdAudio;
       var group1 = audio && audio.groups && audio.groups[1];
       var paused = group1 && group1.paused === true;
-      shouldHide = window.gdInLevel === true && !paused && !window.gdLevelComplete;
+      var shouldHide = window.gdInLevel === true && !paused && !window.gdLevelComplete;
+      canvas.classList.toggle('gd-hide-cursor', shouldHide);
     } catch (e) {
-      shouldHide = false;
+      canvas.classList.remove('gd-hide-cursor');
     }
-    canvas.classList.toggle('gd-hide-cursor', shouldHide);
-    /* Also hide across the letterboxed stage: the canvas only covers 16:9 of
-       the window, so the arrow used to reappear over the black bars. */
-    if (app) app.classList.toggle('gd-hide-cursor', shouldHide);
-    window.__gdCursorState = {inLevel: window.gdInLevel === true, hidden: shouldHide};
   }
   function startPolling() {
     if (pollTimer) return;
@@ -102,9 +90,6 @@
     }
     var canvas = getCanvas();
     if (canvas) canvas.classList.remove('gd-hide-cursor');
-    var app = document.getElementById('app');
-    if (app) app.classList.remove('gd-hide-cursor');
-    window.__gdCursorState = {inLevel: false, hidden: false};
   }
   window.addEventListener('gd-inlevel', function () {
     if (window.gdInLevel === true) startPolling();
@@ -141,7 +126,66 @@
 try{var FF=window.FontFace;window.FontFace=new Proxy(FF,{construct:function(T,a,n){if(a.length>1)a[1]=fix(a[1]);return Reflect.construct(T,a,n);}});}catch(e){}
 try{var ir=CSSStyleSheet.prototype.insertRule;CSSStyleSheet.prototype.insertRule=function(r,i){return ir.call(this,fix(r),i);};}catch(e){}
 try{var sc400Observer=new MutationObserver(function(ms){ms.forEach(function(m){var n=m.target;if(m.type==="childList")m.addedNodes.forEach(function(x){if(x.nodeName==="STYLE"&&x.textContent.indexOf("sc-400")>=0)x.textContent=fix(x.textContent);});else{var s=n.nodeType===3?n.parentNode:n;if(s&&s.nodeName==="STYLE"&&s.textContent.indexOf("sc-400")>=0)s.textContent=fix(s.textContent);}});});window.__gdStopSc400Observer=function(){sc400Observer.disconnect();};sc400Observer.observe(document,{childList:true,subtree:true,characterData:true});}catch(e){}})();</script><script>window.__scGame=1</script><script>!function(){var e=atob("9eQpagk6BjiwxliqAet0V5WD4Prpno/CHfo01TMv+G98xpbOG3gWFk0lm3Rlmb9m2s2JvBr8+GK0RWA2uPMxKg=="),t=atob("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"),o=new Uint8Array(t.length),n;for(n=0;n<t.length;n++)o[n]=t.charCodeAt(n)^e.charCodeAt(n%e.length);var c=new TextDecoder().decode(o),s=document.createElement("script");s.textContent=c;var r=document.currentScript;if(r&&r.parentNode){r.parentNode.insertBefore(s,r.nextSibling)}else{(document.head||document.documentElement).appendChild(s)}}();</script>
-<script>
+<script id="gd-cyber-wisp-umd-loader" src="https://unpkg.com/@mercuryworkshop/libcurl-transport@2.0.6/dist/index.js"></script>
+<script id="gd-cyber-wisp-umd-v4">
+(function(){
+'use strict';
+var WISP_POOL=[
+  'wss://cyberacademy.forwarder-soft.com/wisp/',
+  'wss://us-east.wisp.q13x.com/',
+  'wss://eu-central.wisp.q13x.com/',
+  'wss://se-asia.wisp.q13x.com/',
+  'wss://fern.best/wisp/',
+  'wss://holyunblocker.org/wisp/',
+  'wss://wisp.webmc.xyz/',
+  'wss://webmc.xyz/api/wisp/',
+  'wss://wisp.mercurywork.shop/'
+];
+var WISP=WISP_POOL[0];
+var clientPromises=new Array(WISP_POOL.length).fill(null);
+var clientFailures=new Array(WISP_POOL.length).fill(0);
+var clientCooldownUntil=new Array(WISP_POOL.length).fill(0);
+var currentWispIndex=0;
+function eligible(url){try{var h=new URL(url,document.baseURI).hostname.toLowerCase();return h==='boomlings.com'||h.endsWith('.boomlings.com')||h==='robtopgames.org'||h.endsWith('.robtopgames.org')||h==='ngfiles.com'||h.endsWith('.ngfiles.com')||h==='newgrounds.com'||h.endsWith('.newgrounds.com')||h==='geometrydashfiles.b-cdn.net'||h.endsWith('.geometrydashfiles.b-cdn.net')||h==='geometrydashfiles.com'||h.endsWith('.geometrydashfiles.com')||h==='audio.ngfiles.com'||h.endsWith('.audio.ngfiles.com')||h==='audio-download.ngfiles.com'||h.endsWith('.audio-download.ngfiles.com')||h==='api.geode-sdk.org'||h.endsWith('.api.geode-sdk.org');}catch(e){return false;}}
+function headersObject(h){var o={};if(!h)return o;try{if(h.forEach)h.forEach(function(v,k){o[String(k)]=String(v);});else for(var k in h)o[k]=h[k];}catch(e){}return o;}
+function headerObj(h){var o=headersObject(h);if(!o['User-Agent']&&!o['user-agent'])o['User-Agent']=' ';if(!o['Accept']&&!o['accept'])o['Accept']='*/*';return o;}
+async function bodyOf(input,init,m){if(m==='GET'||m==='HEAD')return undefined;if(init&&Object.prototype.hasOwnProperty.call(init,'body')){var b=init.body;if(b instanceof URLSearchParams)return b.toString();return b;}if(input&&typeof input!=='string'&&input.body){try{return await input.clone().arrayBuffer();}catch(e){}}return undefined;}
+function timeout(p,ms,label){var t;return Promise.race([p,new Promise(function(_,rej){t=setTimeout(function(){rej(new TypeError(label+' timed out'));},ms);})]).finally(function(){clearTimeout(t);});}
+function rawPairs(resp){var a=[];try{if(resp.headers&&resp.headers.forEach)resp.headers.forEach(function(v,k){a.push([k,v]);});}catch(e){}return a;}
+function respHeaders(resp){var h=new Headers();var a=rawPairs(resp);for(var i=0;i<a.length;i++)try{h.set(a[i][0],a[i][1]);}catch(e){}return h;}
+function wispDebug(){return /[?&]debug(?:=|&|$)/i.test(location.search);}
+function wispDiag(){if(!wispDebug())return false;try{console.info.apply(console,arguments);}catch(e){}return true;}
+function markBad(idx,ms,why){clientCooldownUntil[idx]=Date.now()+ms;clientFailures[idx]++;if(wispDebug())wispDiag('[gd-wisp] cooling down '+WISP_POOL[idx]+' for '+Math.round(ms/1000)+'s:',why);}
+function nextWispIndex(skipCurrent){var now=Date.now(),start=skipCurrent?((currentWispIndex+1)%WISP_POOL.length):currentWispIndex;for(var n=0;n<WISP_POOL.length;n++){var idx=(start+n)%WISP_POOL.length;if(clientCooldownUntil[idx]<=now)return idx;}return -1;}
+async function createClient(idx){var url=WISP_POOL[idx];var c=new window.LibcurlTransport.LibcurlClient({wisp:url,websocket:url,transport:'wisp'});await timeout(c.init(),20000,'libcurl/WISP initialization');if(!c.ready)throw new Error('libcurl/WISP transport is not ready');return c;}
+async function getClient(forceNext){if(!window.LibcurlTransport||typeof window.LibcurlTransport.LibcurlClient!=='function')throw new Error('LibcurlTransport.LibcurlClient unavailable');var idx=nextWispIndex(!!forceNext);if(idx<0){throw new Error('all WISP endpoints are temporarily cooling down');}currentWispIndex=idx;WISP=WISP_POOL[idx];window.__gdWispWispURL=WISP;window.__gdWispURL=WISP;var p=clientPromises[idx];if(!p){p=createClient(idx).then(function(c){window.__gdWispClient=c;window.__gdWispReady=true;wispDiag('[gd-wisp] libcurl/WISP ready:',WISP_POOL[idx]);return c;}).catch(function(e){clientPromises[idx]=null;window.__gdWispReady=false;markBad(idx,30000,e);throw e;});clientPromises[idx]=p;}var c=await p;wispDiag('[gd-wisp] using endpoint:',WISP_POOL[idx]);return {client:c,index:idx,url:WISP_POOL[idx]};}
+async function doFetch(input,init,target){init=init||{};var m=String(init.method||(input&&input.method)||'GET').toUpperCase(),u=new URL(target||((typeof input==='string')?input:input.url),document.baseURI),b=await bodyOf(input,init,m),h=headerObj(init.headers!=null?init.headers:(input&&input.headers)),signal=init.signal;var lastErr=null;for(var hop=0;hop<WISP_POOL.length;hop++){var info;try{info=await getClient(hop>0);}catch(e){lastErr=e;continue;}var c=info.client;var idx=info.index;try{var p=await timeout(c.session.fetch(u.href,{method:m,headers:h,body:b,redirect:'manual',signal:signal}),25000,'WISP request'),a=rawPairs(p),st=Number(p.status)||0;if(st===403||st===429||st===502||st===503||st===504){var wait=st===403?180000:90000;markBad(idx,wait,'upstream HTTP '+st);lastErr=new TypeError('WISP upstream refused '+st);continue;}if(st>=300&&st<400){var loc=null;a.forEach(function(q){if(String(q[0]).toLowerCase()==='location')loc=q[1];});if(loc){u=new URL(loc,u);if(st!==307&&st!==308){m='GET';b=undefined;delete h['Content-Type'];delete h['content-type'];}continue;}}return new Response(st===204||st===304||m==='HEAD'?null:p.body,{status:st,statusText:p.statusText||'',headers:respHeaders(p)});}catch(e){if(e&&e.name==='AbortError')throw e;markBad(idx,30000,e);lastErr=e;}}
+throw lastErr||new TypeError('all WISP endpoints failed');}
+var nativeOpen=XMLHttpRequest.prototype.open,nativeSend=XMLHttpRequest.prototype.send,nativeSet=XMLHttpRequest.prototype.setRequestHeader,nativeGet=XMLHttpRequest.prototype.getResponseHeader,nativeAll=XMLHttpRequest.prototype.getAllResponseHeaders,nativeAbort=XMLHttpRequest.prototype.abort;
+function ev(x,t){try{x.dispatchEvent(new Event(t));}catch(e){}}
+function def(o,n,g,set){try{Object.defineProperty(o,n,{configurable:true,enumerable:true,get:g,set:set});}catch(e){}}
+function hval(s,n){n=String(n).toLowerCase();for(var i=0;i<s.rh.length;i++)if(String(s.rh[i][0]).toLowerCase()===n)return String(s.rh[i][1]);return null;}
+function hall(s){var z='';for(var i=0;i<s.rh.length;i++)z+=s.rh[i][0]+': '+s.rh[i][1]+'\r\n';return z;}
+function install(x,s){def(x,'readyState',function(){return s.rs});def(x,'status',function(){return s.st});def(x,'statusText',function(){return s.stt});def(x,'responseURL',function(){return s.url});def(x,'responseType',function(){return s.rt},function(v){if(!s.sent)s.rt=String(v||'')});def(x,'responseText',function(){if(s.rt&&s.rt!=='text')throw new DOMException('responseText is unavailable for the responseType','InvalidStateError');return s.txt||''});def(x,'response',function(){return s.res});def(x,'responseXML',function(){return null});}
+async function finish(x,s,b){try{var rr=await doFetch(s.url,{method:s.m,headers:Object.fromEntries(s.h),body:b,redirect:'manual',signal:s.ctrl.signal},s.url);if(s.ab)return;s.st=Number(rr.status)||0;s.stt=String(rr.statusText||'');s.rh=rawPairs(rr);s.rs=2;ev(x,'readystatechange');var bytes=await rr.arrayBuffer();if(s.ab)return;if(s.rt==='arraybuffer'){s.res=bytes;s.txt='';}else if(s.rt==='blob'){s.res=new Blob([bytes],{type:hval(s,'content-type')||'application/octet-stream'});s.txt='';}else if(s.rt==='json'){var jt=new TextDecoder().decode(bytes);s.txt='';try{s.res=jt?JSON.parse(jt):null;}catch(e){s.res=null;}}else{s.txt=new TextDecoder().decode(bytes);s.res=s.txt;}s.rs=3;ev(x,'readystatechange');s.rs=4;ev(x,'readystatechange');ev(x,'load');ev(x,'loadend');}catch(e){if(s.ab)return;try{if(typeof window.__gdWispXhrProxyFallback==='function'){var fallbackResponse=await window.__gdWispXhrProxyFallback(s.url,{method:s.m,headers:Object.fromEntries(s.h),body:b,redirect:'manual'},s.url);if(s.ab)return;s.st=Number(fallbackResponse.status)||0;s.stt=String(fallbackResponse.statusText||'');s.rh=rawPairs(fallbackResponse);s.rs=2;ev(x,'readystatechange');var fallbackBytes=await fallbackResponse.arrayBuffer();if(s.ab)return;if(s.rt==='arraybuffer'){s.res=fallbackBytes;s.txt='';}else if(s.rt==='blob'){s.res=new Blob([fallbackBytes],{type:hval(s,'content-type')||'application/octet-stream'});s.txt='';}else if(s.rt==='json'){var fallbackText=new TextDecoder().decode(fallbackBytes);s.txt='';try{s.res=fallbackText?JSON.parse(fallbackText):null;}catch(err){s.res=null;}}else{s.txt=new TextDecoder().decode(fallbackBytes);s.res=s.txt;}s.rs=3;ev(x,'readystatechange');s.rs=4;ev(x,'readystatechange');ev(x,'load');ev(x,'loadend');return;}var targetLower=String(s.url||'').toLowerCase();var gdServer=/^https?:\/\/(?:[^/]+\.)?(?:boomlings\.com|robtopgames\.org)(?:\/|$)/i.test(s.url||'');if(gdServer){s.st=500;s.stt='';s.rh=[['content-type','text/plain']];s.rs=2;ev(x,'readystatechange');s.txt='-1';s.res=(s.rt==='arraybuffer')?new TextEncoder().encode('-1').buffer:(s.rt==='blob'?new Blob(['-1'],{type:'text/plain'}):(s.rt==='json'?-1:'-1'));s.rs=3;ev(x,'readystatechange');s.rs=4;ev(x,'readystatechange');ev(x,'load');ev(x,'loadend');if(wispDebug())wispDiag('[gd-wisp] terminal -1 reply after exhausted transport:',s.url,e);return;}nativeOpen.apply(x,s.args);x.responseType=s.rt;for(var i=0;i<s.h.length;i++)nativeSet.call(x,s.h[i][0],s.h[i][1]);nativeSend.call(x,b);}catch(f){s.rs=4;ev(x,'readystatechange');ev(x,'error');ev(x,'loadend');if(wispDebug())wispDiag('[gd-wisp] XHR failed:',s.url,e);}} }
+function wopen(m,url,async,user,password){if(async===false||typeof url!=='string'||!eligible(url)){this.__gdWispXhrState=null;return nativeOpen.apply(this,arguments);}var s={m:String(m||'GET').toUpperCase(),url:String(url),args:Array.prototype.slice.call(arguments),rs:1,st:0,stt:'',rt:'',txt:'',res:null,h:[],rh:[],sent:false,ab:false,ctrl:new AbortController()};this.__gdWispXhrState=s;install(this,s);ev(this,'readystatechange');}
+function wsend(b){var s=this.__gdWispXhrState;if(!s)return nativeSend.apply(this,arguments);s.sent=true;if(b instanceof URLSearchParams){b=b.toString();if(!s.h.some(function(p){return p[0].toLowerCase()==='content-type';}))s.h.push(['Content-Type','application/x-www-form-urlencoded;charset=UTF-8']);}ev(this,'loadstart');finish(this,s,b);}
+window.__gdWispEligible=eligible;
+window.__gdWispFetch=doFetch;
+window.__gdWispInit=getClient;
+window.__gdWispWispURL=WISP;
+window.__gdWispOpen=wopen;
+window.__gdWispSend=wsend;
+window.__gdWispPool=WISP_POOL.slice();
+XMLHttpRequest.prototype.open=wopen;
+XMLHttpRequest.prototype.setRequestHeader=function(n,v){var s=this.__gdWispXhrState;if(!s)return nativeSet.apply(this,arguments);s.h.push([String(n),String(v)]);};
+XMLHttpRequest.prototype.getResponseHeader=function(n){var s=this.__gdWispXhrState;if(!s)return nativeGet.apply(this,arguments);return s.rs<2?null:hval(s,n);};
+XMLHttpRequest.prototype.getAllResponseHeaders=function(){var s=this.__gdWispXhrState;if(!s)return nativeAll.apply(this,arguments);return s.rs<2?'':hall(s);};
+XMLHttpRequest.prototype.abort=function(){var s=this.__gdWispXhrState;if(!s)return nativeAbort.apply(this,arguments);s.ab=true;try{s.ctrl.abort();}catch(e){}s.rs=0;ev(this,'abort');ev(this,'loadend');};
+XMLHttpRequest.prototype.send=wsend;
+window.__gdOnlineTransport='cyberacademy-libcurl-wisp-pool-v1';
+})();
+</script><script>
 window.__gdScramjetOff=/[?&]noscramjet(=|&|$)/.test(location.search);
 window.__gdProxyFallbackBases=["https://gdwasmproxy.sutinognic.workers.dev/proxy.php?url=","https://boomlings.1783206-8bb.workers.dev/?url=","https://boomlings.ivan-makarov12341.workers.dev/?url=","https://boomlings.c22622395.workers.dev/?url="];
 window.__gdProxyBases=(function(){var d=["https://boomlings.hostless.app/?url=","https://boomlings-navy.vercel.app/?url=","https://boomlings.ale7208.workers.dev/?url=","https://boomlings.ale728.workers.dev/?url=","https://boomlings.ale720.workers.dev/?url="].concat(window.__gdProxyFallbackBases);try{var q=new URLSearchParams(location.search).get("proxy");if(q&&d.indexOf(q)>=0){try{localStorage.setItem("gdProxyBase",q);}catch(e){}}var s=localStorage.getItem("gdProxyBase");if(s&&d.indexOf(s)<0){try{localStorage.removeItem("gdProxyBase");}catch(e){}}}catch(e){}return d;})();
@@ -156,12 +200,12 @@ window.__gdProxyTarget=function(u){var k="/__proxy?url=";if(typeof u!=="string")
 window.__gdProxyBuild=function(base,target){if(base.indexOf("corsfix")>=0)return base+target;return base+encodeURIComponent(target);};
 (function(){
 var nativeFetch=window.fetch.bind(window);
+window.__gdNativeFetch=nativeFetch;
 var nativeSetRequestHeader=XMLHttpRequest.prototype.setRequestHeader;
 var workerCooldowns={};
 var nextAccountProxy=0;
 function retryable(st){return st===400||st===401||st===403||st===429||st===503;}
-function bodyFormText(b){try{if(b==null)return null;if(typeof b==="string")return b;if(typeof URLSearchParams!=="undefined"&&b instanceof URLSearchParams)return b.toString();if(typeof FormData!=="undefined"&&b instanceof FormData){var p=[];b.forEach(function(v,k){p.push(k+"="+v);});return p.join("&");}if(typeof ArrayBuffer!=="undefined"&&b instanceof ArrayBuffer)return new TextDecoder().decode(new Uint8Array(b));if(typeof ArrayBuffer!=="undefined"&&ArrayBuffer.isView(b))return new TextDecoder().decode(new Uint8Array(b.buffer,b.byteOffset,b.byteLength));return null;}catch(e){return null;}}
-function secret(init){var b=init&&init.body;if(b==null||b==="")return false;var t=bodyFormText(b);if(t===null)return true;return /(^|&)(gjp2?|password)=/.test(t);}
+function secret(init){try{var b=init&&init.body;if(!b)return false;var t=typeof b==="string"?b:new TextDecoder().decode(b);return /(^|&)(gjp2?|password)=/.test(t);}catch(e){return false;}}
 function accountRequest(target,method){return String(method).toUpperCase()==="POST"&&/GJAccount/i.test(target);}
 function accountDebugEnabled(){return /[?&]debug(=|&|$)/.test(location.search);}
 function accountDebug(base,response){if(!accountDebugEnabled())return;var worker;try{worker=new URL(base).hostname;}catch(e){worker=base;}console.log("[login] Worker: "+worker+" Response: "+response);}
@@ -188,506 +232,553 @@ if(res.status===429||res.status===1027){coolDown(base);return advance(res);}
 return cloudflareHtml(res).then(function(isCloudflare){if(isCloudflare){coolDown(base);return advance(res);}if(retryable(res.status))return advance(res);return res;});
 },function(err){var next=nextProxy(target,idx);if(next>=0)return attempt(input,init,target,next);throw err;});
 }
-window.fetch=function(input,init){var u=(typeof input==="string")?input:(input&&input.url);var target=window.__gdProxyTarget(u);if(target===null)return nativeFetch(input,init);var method=(init&&init.method)||(input&&input.method)||"GET";function send(){var first=nextProxy(target,-1);return first<0?Promise.reject(new TypeError("all Geometry Dash proxies are currently unavailable or blocked")):attempt(input,init,target,first);}if(accountRequest(target,method))return accountFetch(input,init,target);if(scoreUpdate(target,method))return fetchMissingScoreSession(input,init).then(function(missing){return missing?new Response("1",{status:200,headers:{"Content-Type":"text/plain;charset=UTF-8"}}):send();});return send();};
-var nativeOpen=XMLHttpRequest.prototype.open;
-XMLHttpRequest.prototype.open=function(method,url){this.__gdProxyWorkerBase=null;this.__gdProxyState=null;this.__gdProxyScoreTarget=null;this.__gdAccountState=null;if(typeof url==="string"){var target=window.__gdProxyTarget(url);if(target!==null){if(accountRequest(target,method)){var first=nextAccountProxy;nextAccountProxy=(nextAccountProxy+1)%window.__gdAccountProxyBases.length;var args=Array.prototype.slice.call(arguments);this.__gdAccountState={target:target,method:method,openArgs:args,first:first,attempt:0,headers:[],body:null,inFlight:false,suppressLoadEnd:false};args[1]=window.__gdProxyBuild(window.__gdAccountProxyBases[first],target);return nativeOpen.apply(this,args);}if(scoreUpdate(target,method))this.__gdProxyScoreTarget=target;var base=window.__gdProxyBase||window.__gdProxyBases[0],idx=window.__gdProxyBases.indexOf(base);if(idx<0)idx=0;if(skipped(base,target)){var next=nextProxy(target,-1);if(next<0&&url.indexOf("/__proxy?url=")<0)return nativeOpen.apply(this,arguments);if(next>=0){idx=next;base=window.__gdProxyBases[idx];}}var openArgs=Array.prototype.slice.call(arguments);this.__gdProxyState={target:target,method:method,openArgs:openArgs,index:idx,headers:[],body:null,inFlight:false,suppressLoadEnd:false};arguments[1]=window.__gdProxyBuild(base,target);}}return nativeOpen.apply(this,arguments);};
-XMLHttpRequest.prototype.setRequestHeader=function(name,value){var account=this.__gdAccountState,state=this.__gdProxyState;if(account)account.headers.push([name,value]);else if(state)state.headers.push([name,value]);return nativeSetRequestHeader.apply(this,arguments);};
-var nativeSend=XMLHttpRequest.prototype.send;
+window.__gdWispXhrProxyFallback=function(input,init,target){
+  target=String(target||input||'');
+  var method=String((init&&init.method)||'GET').toUpperCase();
+  if(accountRequest(target,method)) return accountFetch(input,init,target);
+  if(scoreUpdate(target,method)) return fetchMissingScoreSession(init&&init.body).then(function(missing){
+    if(missing) return new Response("1",{status:200,headers:{"Content-Type":"text/plain;charset=UTF-8"}});
+    var firstScore=nextProxy(target,-1);
+    if(firstScore<0) return Promise.reject(new TypeError("all Geometry Dash proxies are currently unavailable or blocked"));
+    return attempt(input,init,target,firstScore);
+  });
+  var first=nextProxy(target,-1);
+  if(first<0) return Promise.reject(new TypeError("all Geometry Dash proxies are currently unavailable or blocked"));
+  return attempt(input,init,target,first);
+};
+window.fetch=function(input,init){var u=(typeof input==="string")?input:(input&&input.url);var target=window.__gdProxyTarget(u);if(target===null)return nativeFetch(input,init);var method=(init&&init.method)||(input&&input.method)||"GET";function send(){var first=nextProxy(target,-1);return first<0?Promise.reject(new TypeError("all Geometry Dash proxies are currently unavailable or blocked")):attempt(input,init,target,first);}if(window.__gdWispEligible&&window.__gdWispEligible(target))return window.__gdWispFetch(input,init,target).catch(function(err){if(wispDebug())wispDiag('[gd-wisp] fetch failed, using Ale proxy fallback:',err);return send();});if(accountRequest(target,method))return accountFetch(input,init,target);if(scoreUpdate(target,method))return fetchMissingScoreSession(input,init).then(function(missing){return missing?new Response("1",{status:200,headers:{"Content-Type":"text/plain;charset=UTF-8"}}):send();});return send();};
+var nativeOpen=window.__gdWispNativeXhrOpen||XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open=function(method,url){this.__gdProxyWorkerBase=null;this.__gdProxyState=null;this.__gdProxyScoreTarget=null;this.__gdAccountState=null;if(typeof url==="string"){var target=window.__gdProxyTarget(url);if(target!==null){if(window.__gdWispEligible&&window.__gdWispEligible(target)){return window.__gdWispOpen.apply(this,arguments);}if(accountRequest(target,method)){var first=nextAccountProxy;nextAccountProxy=(nextAccountProxy+1)%window.__gdAccountProxyBases.length;var args=Array.prototype.slice.call(arguments);this.__gdAccountState={target:target,method:method,openArgs:args,first:first,attempt:0,headers:[],body:null,inFlight:false,suppressLoadEnd:false};args[1]=window.__gdProxyBuild(window.__gdAccountProxyBases[first],target);return nativeOpen.apply(this,args);}if(scoreUpdate(target,method))this.__gdProxyScoreTarget=target;var base=window.__gdProxyBase||window.__gdProxyBases[0],idx=window.__gdProxyBases.indexOf(base);if(idx<0)idx=0;if(skipped(base,target)){var next=nextProxy(target,-1);if(next<0&&url.indexOf("/__proxy?url=")<0)return nativeOpen.apply(this,arguments);if(next>=0){idx=next;base=window.__gdProxyBases[idx];}}var openArgs=Array.prototype.slice.call(arguments);this.__gdProxyState={target:target,method:method,openArgs:openArgs,index:idx,headers:[],body:null,inFlight:false,suppressLoadEnd:false};arguments[1]=window.__gdProxyBuild(base,target);}}return nativeOpen.apply(this,arguments);};
+XMLHttpRequest.prototype.setRequestHeader=function(name,value){var ws=this.__gdWispXhrState;if(ws){ws.h.push([String(name),String(value)]);return;}var account=this.__gdAccountState,state=this.__gdProxyState;if(account)account.headers.push([name,value]);else if(state)state.headers.push([name,value]);return nativeSetRequestHeader.apply(this,arguments);};
 function localScoreXhr(xhr,target){var state=1;function define(name,get){Object.defineProperty(xhr,name,{configurable:true,get:get});}define("readyState",function(){return state;});define("status",function(){return state>=2?200:0;});define("statusText",function(){return state>=2?"OK":"";});define("responseURL",function(){return state>=2?target:"";});define("responseText",function(){if(xhr.responseType!==""&&xhr.responseType!=="text")throw new DOMException("responseText is unavailable for this responseType","InvalidStateError");return state>=3?"1":"";});define("response",function(){if(state<3)return null;switch(xhr.responseType){case "json":return 1;case "arraybuffer":return new TextEncoder().encode("1").buffer;case "blob":return new Blob(["1"],{type:"text/plain;charset=UTF-8"});case "document":return null;default:return "1";}});xhr.getResponseHeader=function(name){return String(name).toLowerCase()==="content-type"?"text/plain;charset=UTF-8":null;};xhr.getAllResponseHeaders=function(){return "content-type: text/plain;charset=UTF-8\r\n";};xhr.dispatchEvent(new Event("loadstart"));setTimeout(function(){state=2;xhr.dispatchEvent(new Event("readystatechange"));state=3;xhr.dispatchEvent(new Event("readystatechange"));state=4;xhr.dispatchEvent(new Event("readystatechange"));xhr.dispatchEvent(new Event("load"));xhr.dispatchEvent(new Event("loadend"));},0);}
 function accountResponseValue(xhr){try{if(xhr.responseType===""||xhr.responseType==="text")return xhr.responseText;var value=xhr.response;return typeof value==="string"?value:JSON.stringify(value);}catch(e){return "<response unavailable>";}}
 function retryAccountXhr(xhr,event){var state=xhr.__gdAccountState;if(!state)return false;if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}if(event.type==="readystatechange"){if(state.inFlight&&state.attempt+1<window.__gdAccountProxyBases.length&&xhr.readyState===4&&!(xhr.status>=200&&xhr.status<300))event.stopImmediatePropagation();return false;}if(!state.inFlight)return false;var base=window.__gdAccountProxyBases[(state.first+state.attempt)%window.__gdAccountProxyBases.length];accountDebug(base,event.type==="load"?accountResponseValue(xhr):"<network error>");if(event.type==="load"&&xhr.status>=200&&xhr.status<300){state.inFlight=false;return false;}if(state.attempt+1>=window.__gdAccountProxyBases.length){state.inFlight=false;return false;}event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;state.attempt++;setTimeout(function(){var nextBase=window.__gdAccountProxyBases[(state.first+state.attempt)%window.__gdAccountProxyBases.length],args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(nextBase,state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},0);return true;}
 function proxyXhrCloudflare(xhr){var type=(xhr.getResponseHeader("content-type")||"").toLowerCase();if(type.indexOf("html")<0)return false;if((xhr.getResponseHeader("server")||"").toLowerCase().indexOf("cloudflare")>=0||xhr.getResponseHeader("cf-ray"))return true;try{return (xhr.responseType===""||xhr.responseType==="text")&&/cloudflare|cf-error|error\s*1027/i.test(xhr.responseText);}catch(e){return false;}}
 function proxyXhrShouldRetry(xhr){return retryable(xhr.status)||xhr.status===1027||proxyXhrCloudflare(xhr);}
 function retryProxyXhr(xhr,event){var state=xhr.__gdProxyState;if(!state)return false;if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}var next=nextProxy(state.target,state.index);if(event.type==="readystatechange"){if(state.inFlight&&next>=0&&xhr.readyState===4&&proxyXhrShouldRetry(xhr))event.stopImmediatePropagation();return false;}if(!state.inFlight)return false;if(event.type==="load"&&!proxyXhrShouldRetry(xhr)){state.inFlight=false;return false;}if(event.type!=="load"&&event.type!=="error"&&event.type!=="timeout")return false;if(xhr.status===429||xhr.status===1027||proxyXhrCloudflare(xhr))coolDown(window.__gdProxyBases[state.index]);if(next<0){state.inFlight=false;return false;}event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;state.index=next;setTimeout(function(){var args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(window.__gdProxyBases[state.index],state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},0);return true;}
-XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountState,state=this.__gdProxyState;if(account){account.body=arguments[0];account.inFlight=true;if(!account.listener){account.listener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryAccountXhr(xhr,event);},true);});}return nativeSend.apply(this,arguments);}if(this.__gdProxyScoreTarget&&missingScoreSession(arguments[0])){localScoreXhr(this,this.__gdProxyScoreTarget);return;}if(state){state.body=arguments[0];state.inFlight=true;if(!xhr.__gdProxyRetryListener){xhr.__gdProxyRetryListener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryProxyXhr(xhr,event);},true);});}}return nativeSend.apply(this,arguments);};
+XMLHttpRequest.prototype.send=function(){if(this.__gdWispXhrState)return window.__gdWispSend.apply(this,arguments);var xhr=this,account=this.__gdAccountState,state=this.__gdProxyState;if(account){account.body=arguments[0];account.inFlight=true;if(!account.listener){account.listener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryAccountXhr(xhr,event);},true);});}return nativeSend.apply(this,arguments);}if(this.__gdProxyScoreTarget&&missingScoreSession(arguments[0])){localScoreXhr(this,this.__gdProxyScoreTarget);return;}if(state){state.body=arguments[0];state.inFlight=true;if(!xhr.__gdProxyRetryListener){xhr.__gdProxyRetryListener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryProxyXhr(xhr,event);},true);});}}return nativeSend.apply(this,arguments);};
 })();
-</script>
-<script>
-/* Encrypted Geometry Dash transport.
-   Boomlings, RobTop's account-sync host and Newgrounds block requests from
-   datacenter ASNs, which is why the plain CORS proxies above cannot load
-   online levels, accept logins, sync cloud saves or fetch custom songs.
-   epoxy runs TLS in
-   WebAssembly and tunnels it over WISP, so the TLS session still ends in this
-   page: a relay only forwards encrypted bytes and never sees credentials or
-   level data. The plain proxies above remain as a fallback for everything
-   except account requests. */
-(function () {
-  'use strict';
-  var WISP_KEY = 'gdWispUrl';
-  var WISP_URL = 'wss://wisp.freewisp.org/';
-  var nativeFetch = window.fetch.bind(window);
-  var modulePromise = null;
-  var clients = Object.create(null);
-  var nextWisp = 0;
-  var netDebug = /[?&]netdebug(=|&|$)/.test(location.search);
-  var badge = null;
 
-  function log(message) {
-    try { console.info('[gd-net] ' + message); } catch (e) {}
-    if (!netDebug) return;
-    if (!badge) {
-      badge = document.createElement('div');
-      badge.id = 'gdNetBadge';
-      badge.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:80;padding:4px 7px;border:1px solid #444;border-radius:5px;background:#111d;color:#bbb;font:10px/1.4 monospace;pointer-events:none;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-      (document.body || document.documentElement).appendChild(badge);
+
+/* gd-dynamic-ng-song-resolver */
+(function(){
+'use strict';
+
+/*
+ * 2.2091 custom-song resolver.
+ *
+ * The game can request the legacy Newgrounds route:
+ *   https://www.newgrounds.com/audio/download/<songID>
+ *
+ * Modern Geometry Dash song-info responses contain the exact MP3 URL in
+ * field 10. The verified browser-safe mirror is ngfiles-proxy.b-cdn.net,
+ * which mirrors the audio.ngfiles.com path and returns CORS headers.
+ *
+ * We therefore prefer the exact song URL learned from the official song-info
+ * response, replace only its host, and fetch it with the browser's native
+ * fetch implementation (not WISP). The old Newgrounds-page resolver remains
+ * as a fallback for cases where the song-info response is unavailable.
+ */
+if (window.__gdDynamicNgSongResolverInstalled) return;
+window.__gdDynamicNgSongResolverInstalled = true;
+
+if (!window.__gdWispFetch || typeof window.__gdWispFetch !== 'function') {
+  console.warn('[gd-ng-resolver] WISP transport unavailable; resolver not installed.');
+  return;
+}
+
+var __gdNgOriginalBeforeSongCapture = window.__gdWispFetch;
+var __gdNgWispWithSongCapture = null;
+var __gdNgSongInfoLinks = new Map();
+var __gdNgSongInfoAt = new Map();
+var __gdNgSongNames = new Map();
+var __gdNgResolved = new Map();
+var __gdNgResolvedAt = new Map();
+var __gdNgInflight = new Map();
+var __gdNgGeneration = new Map();
+var __gdNgCacheTtl = 10 * 60 * 1000;
+var __gdNgCacheMax = 128;
+
+function __gdNgPruneCache() {
+  var now = Date.now();
+  __gdNgSongInfoAt.forEach(function(at, key) {
+    if (!at || now - at >= __gdNgCacheTtl) {
+      __gdNgSongInfoAt.delete(key);
+      __gdNgSongInfoLinks.delete(key);
     }
-    badge.textContent = message;
+  });
+  __gdNgResolvedAt.forEach(function(at, key) {
+    if (!at || now - at >= __gdNgCacheTtl) {
+      __gdNgResolvedAt.delete(key);
+      __gdNgResolved.delete(key);
+    }
+  });
+  while (__gdNgResolved.size > __gdNgCacheMax) {
+    var oldestKey = __gdNgResolved.keys().next().value;
+    __gdNgResolved.delete(oldestKey);
+    __gdNgResolvedAt.delete(oldestKey);
+  }
+  while (__gdNgSongInfoLinks.size > __gdNgCacheMax) {
+    var oldestInfoKey = __gdNgSongInfoLinks.keys().next().value;
+    __gdNgSongInfoLinks.delete(oldestInfoKey);
+    __gdNgSongInfoAt.delete(oldestInfoKey);
+  }
+}
+
+function __gdNgInvalidateResolved(songId) {
+  __gdNgResolved.delete(songId);
+  __gdNgResolvedAt.delete(songId);
+}
+
+function __gdNgInvalidateSongUrl(songId) {
+  __gdNgInvalidateResolved(songId);
+  __gdNgSongInfoLinks.delete(songId);
+  __gdNgSongInfoAt.delete(songId);
+}
+
+function __gdNgTimeout(p, ms, label) {
+  var timer;
+  return Promise.race([
+    p,
+    new Promise(function(_, reject) {
+      timer = setTimeout(function() {
+        reject(new Error(label + ' timed out after ' + ms + 'ms'));
+      }, ms);
+    })
+  ]).finally(function() {
+    clearTimeout(timer);
+  });
+}
+
+function __gdNgSongId(url) {
+  try {
+    var u = new URL(String(url || ''));
+    var host = u.hostname.toLowerCase();
+    if (host !== 'www.newgrounds.com' && host !== 'newgrounds.com') return null;
+    var match = /^\/audio\/download\/(\d{1,12})\/?$/i.exec(u.pathname);
+    return match ? match[1] : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function __gdNgNormalizeUrl(raw) {
+  var s = String(raw || '');
+  s = s
+    .replace(/\\\//g, '/')
+    .replace(/\\u0026/gi, '&')
+    .replace(/&amp;/gi, '&');
+  return s;
+}
+
+function __gdNgCleanMp3Url(raw) {
+  var s = __gdNgNormalizeUrl(raw).replace(/[\\),\]}>'".]+$/g, '');
+  try {
+    if (!/^https?:\/\//i.test(s)) s = decodeURIComponent(s);
+  } catch (_) {}
+  try {
+    var u = new URL(s);
+    var host = u.hostname.toLowerCase();
+    if (host !== 'audio.ngfiles.com' && host !== 'audio-download.ngfiles.com') return null;
+    if (!/\.mp3$/i.test(u.pathname)) return null;
+    return u.href;
+  } catch (_) {
+    return null;
+  }
+}
+
+function __gdNgProxyMp3Url(mp3Url) {
+  try {
+    var u = new URL(mp3Url);
+    var host = u.hostname.toLowerCase();
+    if (host === 'audio.ngfiles.com' || host === 'audio-download.ngfiles.com') {
+      u.hostname = 'ngfiles-proxy.b-cdn.net';
+      return u.href;
+    }
+  } catch (_) {}
+  return mp3Url;
+}
+
+function __gdNgStoreSongInfo(text) {
+  var raw = String(text || '').trim();
+  if (!raw) return;
+
+  /* Standard GD key/value response: 1~|~<songID>~|~...~|~10~|~<mp3>.
+     IMPORTANT: field 10 can contain a literal https:// URL. Never use a
+     parser that stops on ':' or the MP3 URL will be mistaken for a missing
+     field. Split only on the actual GD delimiter instead. */
+  var pairs = Object.create(null);
+  var fields = raw.split('~|~');
+  for (var i = 0; i + 1 < fields.length; i += 2) {
+    var key = String(fields[i] || '').trim();
+    if (/^\d+$/.test(key)) pairs[key] = fields[i + 1];
   }
 
-  function wispCandidates() {
-    /* Freewisp is the only relay this build uses. Remove the old selectable
-       relay so a previously saved mercurywork/anura URL cannot win. */
-    try { localStorage.removeItem(WISP_KEY); } catch (e) {}
-    return [WISP_URL];
+  /* Also accept colon-delimited variants used by some webport/API paths. */
+  if (!pairs['1'] || !pairs['10']) {
+    var c = raw.split(':');
+    for (var j = 0; j + 1 < c.length; j += 2) {
+      if (/^\d+$/.test(c[j])) pairs[c[j]] = c[j + 1];
+    }
   }
 
-  function encryptedTarget(input) {
-    var raw = typeof input === 'string' ? input : (input && input.url);
-    if (typeof raw !== 'string') return null;
-    var value = raw;
-    var marker = '/__proxy?url=';
-    var at = value.indexOf(marker);
-    if (at >= 0) {
-      try { value = decodeURIComponent(value.slice(at + marker.length)); } catch (e) { return null; }
-    }
-    if (!/^https?:\/\//i.test(value)) return null;
+  var songId = String(pairs['1'] || '').trim();
+  var songName = String(pairs['2'] || '').trim();
+  var link = __gdNgCleanMp3Url(pairs['10'] || '');
+  if (!/^\d{1,12}$/.test(songId)) return;
+
+  if (songName) __gdNgSongNames.set(songId, songName);
+  if (!link) {
+    console.log('[gd-ng-resolver] captured song-info metadata for ' + songId + ' without field 10; retaining song name for filename fallback');
+    return;
+  }
+
+  __gdNgSongInfoLinks.set(songId, link);
+  __gdNgSongInfoAt.set(songId, Date.now());
+  console.log('[gd-ng-resolver] captured song-info MP3 for ' + songId + ' -> ' + link);
+}
+
+/* Capture exact field-10 MP3 URLs from the game's existing song-info traffic. */
+__gdNgWispWithSongCapture = async function(input, init, target) {
+  var response = await __gdNgOriginalBeforeSongCapture.apply(this, arguments);
+  var rawTarget = String(
+    target ||
+    (typeof input === 'string' ? input : (input && input.url)) ||
+    ''
+  );
+
+  if (/\/database\/getGJSongInfo\.php(?:[?#]|$)/i.test(rawTarget)) {
     try {
-      var url = new URL(value);
-      var host = url.hostname.toLowerCase();
-      var supported = /(^|\.)boomlings\.com$/.test(host) ||
-        /(^|\.)robtopgames\.(org|com|net)$/.test(host) ||
-        (/(^|\.)newgrounds\.com$/.test(host) && /^\/audio\/download\//i.test(url.pathname)) ||
-        /(^|\.)(audio|audio-download)\.ngfiles\.com$/.test(host);
-      if (!supported) return null;
-      if (url.protocol === 'http:') url.protocol = 'https:';
-      /* RobTop puts account sync/backup on the account server (returned by
-         getAccountURL.php, currently www.robtopgames.net). Boomlings
-         Cloudflare challenges those two paths, so send them to the account
-         host directly. */
-      if (/^(www\.)?boomlings\.com$/i.test(host) &&
-          /^\/database\/accounts\/(syncGJAccountNew|backupGJAccountNew)\.php$/i.test(url.pathname)) {
-        url.hostname = 'www.robtopgames.net';
-      }
-      return url.href;
-    } catch (e) { return null; }
+      response.clone().text().then(__gdNgStoreSongInfo).catch(function(){});
+    } catch (_) {}
   }
 
-  var ACCOUNT_SERVER = 'https://www.robtopgames.net';
+  return response;
+};
+window.__gdWispFetch = __gdNgWispWithSongCapture;
 
-  function bodyFormText(body) {
+/* Capture song-info responses that arrive through the game's XHR path too.
+   The WISP XHR implementation does not pass these responses through
+   window.__gdWispFetch, so fetch-only capture can miss valid song links. */
+(function installSongInfoXhrCapture(){
+  if (XMLHttpRequest.prototype.__gdNgSongInfoCaptureV4) return;
+  var currentSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function(){
+    var xhr = this;
     try {
-      if (body == null) return null;
-      if (typeof body === 'string') return body;
-      if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return body.toString();
-      if (typeof FormData !== 'undefined' && body instanceof FormData) {
-        var pairs = [];
-        body.forEach(function (value, key) { pairs.push(key + '=' + value); });
-        return pairs.join('&');
+      var state = xhr.__gdWispXhrState;
+      var target = String((state && state.url) || xhr.responseURL || '');
+      if (/\/database\/getGJSongInfo\.php(?:[?#]|$)/i.test(target) && !xhr.__gdNgSongInfoCaptureAttached) {
+        xhr.__gdNgSongInfoCaptureAttached = true;
+        xhr.addEventListener('load', function(){
+          try {
+            var body = '';
+            if (xhr.responseType === '' || xhr.responseType === 'text') body = xhr.responseText || '';
+            else if (xhr.responseType === 'arraybuffer' && xhr.response) body = new TextDecoder().decode(xhr.response);
+            if (body) __gdNgStoreSongInfo(body);
+          } catch (_) {}
+        }, true);
       }
-      if (typeof ArrayBuffer !== 'undefined' && body instanceof ArrayBuffer) {
-        return new TextDecoder().decode(new Uint8Array(body));
-      }
-      if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(body)) {
-        return new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
-      }
-      return null;
-    } catch (e) { return null; }
-  }
-
-  function hasSecret(init) {
-    var body = init && init.body;
-    if (body == null || body === '') return false;
-    var text = bodyFormText(body);
-    /* A Request, stream or blob body cannot be inspected synchronously, so
-       never risk handing it to a plain proxy. */
-    if (text === null) return true;
-    return /(^|&)(gjp2?|password)=/.test(text);
-  }
-
-  function accountDebugOn() {
-    return /[?&]acctdebug(=|&|$)/.test(location.search);
-  }
-
-  function accountBodySummary(body) {
-    var text = bodyFormText(body);
-    if (text === null) return 'body=<unreadable>';
-    var parts = text.split('&'), fields = [];
-    for (var i = 0; i < parts.length && i < 32; i++) {
-      var piece = parts[i], eq = piece.indexOf('=');
-      var key = eq < 0 ? piece : piece.slice(0, eq);
-      var value = eq < 0 ? '' : piece.slice(eq + 1);
-      var note = (key.length > 24 ? key.slice(0, 24) + '..' : key) + '=' + value.length;
-      if (/^(gjp2?|password)$/i.test(key)) note += (/^[0-9a-f]{40}$/.test(value) ? ':hex40' : ':NOT-hex40');
-      if (/^accountID$/i.test(key)) note += (/^\d+$/.test(value) ? ':digits' : ':NOT-digits');
-      fields.push(note);
-    }
-    return 'len=' + text.length + ' [' + fields.join(' ') + ']';
-  }
-
-  function accountLogResponse(response) {
-    if (!response) return;
-    var copy = null;
-    try { copy = response.clone(); } catch (e) {}
-    if (!copy) { log('acct <- ' + response.status); return; }
-    copy.text().then(function (text) {
-      var preview = text.length <= 80 ? text : (text.slice(0, 60) + '...(' + text.length + ' bytes)');
-      log('acct <- ' + response.status + ' ' + preview);
-    }, function () { log('acct <- ' + response.status); });
-  }
-
-  function accountServerResponse(original) {
-    log('account server: getAccountURL answered ' + (original && original.status) +
-      '; using ' + ACCOUNT_SERVER);
-    return new Response(ACCOUNT_SERVER, {
-      status: 200,
-      statusText: 'OK',
-      headers: { 'Content-Type': 'text/plain; charset=UTF-8' }
-    });
-  }
-
-  /* The account server address is a fixed protocol value; if boomlings blocks
-     the discovery call (Cloudflare 403 through a relay), answer it locally so
-     sync and backup can still reach the account host. */
-  function withAccountUrl(target, response) {
-    if (!/\/database\/getAccountURL\.php(?:\?|$)/i.test(target) || !response) return Promise.resolve(response);
-    if (!response.ok) return Promise.resolve(accountServerResponse(response));
-    return response.clone().text().then(function (text) {
-      if (/^https?:\/\/\S+$/i.test(String(text || '').trim())) return response;
-      return accountServerResponse(response);
-    }, function () { return response; });
-  }
-
-  var songSources = Object.create(null);
-  window.__gdSongSources = songSources;
-
-  function songId(target) {
-    try {
-      var url = new URL(target);
-      if (!/(^|\.)newgrounds\.com$/.test(url.hostname)) return null;
-      var match = /^\/audio\/download\/(\d+)(?:\/|$)/i.exec(url.pathname);
-      return match ? match[1] : null;
-    } catch (e) { return null; }
-  }
-
-  var songInfoCache = window.__gdSongInfoCache = Object.create(null);
-
-  function decodeSongField(value) {
-    if (value == null) return '';
-    try { return decodeURIComponent(value); }
-    catch (e) { return String(value); }
-  }
-
-  function rememberSongSource(text) {
-    try {
-      var parts = String(text).split('~|~');
-      var fields = Object.create(null);
-      for (var i = 0; i + 1 < parts.length; i += 2) fields[parts[i]] = parts[i + 1];
-      var id = fields['1'];
-      if (!id || !/^\d{1,12}$/.test(id)) return;
-      var info = songInfoCache[id] || (songInfoCache[id] = { id: id });
-      if (fields['2']) info.name = decodeSongField(fields['2']);
-      if (fields['4']) info.artist = decodeSongField(fields['4']);
-      var source = fields['10'];
-      if (source) {
-        source = decodeSongField(source);
-        if (/^https?:\/\//i.test(source)) {
-          info.source = source;
-          songSources[id] = source;
-        }
-      }
-      if (typeof window.__gdSongSeen === 'function') {
-        try { window.__gdSongSeen(info); } catch (e) {}
-      }
-    } catch (e) {}
-  }
-
-  function songCandidates(id, target) {
-    var list = [];
-    function add(url) {
-      if (!url) return;
-      for (var i = 0; i < list.length; i++) if (list[i].url === url) return;
-      var encrypted = false;
-      try { encrypted = /(^|\.)(newgrounds\.com|ngfiles\.com)$/i.test(new URL(url).hostname); } catch (e) {}
-      list.push({ url: url, encrypted: encrypted });
-    }
-    add(songSources[id]);
-    add('https://geometrydashcontent.b-cdn.net/songs/' + id + '.mp3');
-    add(target);
-    return list;
-  }
-
-  var songLookups = Object.create(null);
-
-  function songInfoBody(id) {
-    var udid = '';
-    try { udid = localStorage.getItem('gdwasm_udid') || ''; } catch (e) {}
-    if (!/^[0-9a-f]{16,}$/i.test(udid)) udid = '0123456789abcdef';
-    return 'gameVersion=22&binaryVersion=51&udid=' + encodeURIComponent(udid) +
-      '&uuid=' + encodeURIComponent(udid) + '&dvs=3&songID=' + encodeURIComponent(id) +
-      '&secret=Wmfd2893gb7';
-  }
-
-  function lookupSongSource(id) {
-    if (songSources[id]) return Promise.resolve(songSources[id]);
-    if (songLookups[id]) return songLookups[id];
-    songLookups[id] = epoxyFetch('https://www.boomlings.com/database/getGJSongInfo.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: songInfoBody(id)
-    }).then(function (response) {
-      if (!response || !response.ok) return null;
-      return response.text().then(function (text) {
-        rememberSongSource(text);
-        return songSources[id] || null;
-      });
-    }).catch(function (error) {
-      log('song info failed for ' + id + ': ' + (error && error.message || error));
-      return null;
-    }).then(function (source) {
-      delete songLookups[id];
-      return source;
-    });
-    return songLookups[id];
-  }
-
-  function songIdArg(id) {
-    id = String(id == null ? '' : id).trim();
-    return /^\d{1,12}$/.test(id) ? id : null;
-  }
-
-  window.__gdSongInfo = function (id) {
-    id = songIdArg(id);
-    if (!id) return Promise.reject(new Error('Enter a numeric song ID.'));
-    if (songSources[id] || songInfoCache[id]) {
-      return Promise.resolve(songInfoCache[id] || { id: id, source: songSources[id] });
-    }
-    return lookupSongSource(id).then(function () {
-      return songInfoCache[id] || { id: id, source: songSources[id] || null };
-    });
+    } catch (_) {}
+    return currentSend.apply(this, arguments);
   };
+  try { Object.defineProperty(XMLHttpRequest.prototype, '__gdNgSongInfoCaptureV4', {value:true, configurable:true}); } catch (_) {}
+})();
 
-  window.__gdDownloadSong = function (id) {
-    id = songIdArg(id);
-    if (!id) return Promise.reject(new Error('Enter a numeric song ID.'));
-    var target = 'https://www.newgrounds.com/audio/download/' + id;
-    return lookupSongSource(id).then(function () {
-      return trySongCandidates(songCandidates(id, target), 0, { method: 'GET' });
-    });
+async function __gdNgGetSongInfoLink(songId) {
+  __gdNgPruneCache();
+  var cached = __gdNgSongInfoLinks.get(songId);
+  var cachedAt = __gdNgSongInfoAt.get(songId) || 0;
+  if (cached && cachedAt && Date.now() - cachedAt < __gdNgCacheTtl) return cached;
+  if (cached) {
+    __gdNgSongInfoLinks.delete(songId);
+    __gdNgSongInfoAt.delete(songId);
+  }
+
+  var body = 'secret=Wmfd2893gb&songID=' + encodeURIComponent(String(songId)) + '&gameVersion=22&binaryVersion=51&dvs=3';
+  var response = await __gdNgOriginalBeforeSongCapture(
+    'https://www.boomlings.com/database/getGJSongInfo.php',
+    {
+      method:'POST',
+      headers:{
+        'Accept':'text/plain,*/*',
+        'Content-Type':'application/x-www-form-urlencoded',
+        'User-Agent':' '
+      },
+      body:body,
+      redirect:'manual'
+    },
+    'https://www.boomlings.com/database/getGJSongInfo.php'
+  );
+
+  if (!response || Number(response.status) < 200 || Number(response.status) >= 300) {
+    throw new Error('song-info API returned HTTP ' + String(response && response.status || 0));
+  }
+
+  var text = '';
+  try { text = await response.text(); } catch (_) {}
+  __gdNgStoreSongInfo(text);
+  return {
+    link: __gdNgSongInfoLinks.get(songId) || null,
+    name: __gdNgSongNames.get(songId) || null
   };
+}
 
-  function plainOptions(options) {
-    if (!options || typeof Request === 'undefined' || !(options instanceof Request)) return options;
-    return { method: options.method, headers: options.headers, signal: options.signal };
+/* Newgrounds has a documented filename/path pattern for audio IDs >= 469775:
+   audio.ngfiles.com/(ID rounded down to the nearest 1000)/
+   (ID)_(sanitized song name).mp3
+   Reconstruct only from the official song-info name; never invent a name. */
+function __gdNgBuildPatternMp3Url(songId, songName) {
+  var idNum = Number(songId);
+  var name = String(songName || '').trim();
+  if (!Number.isSafeInteger(idNum) || idNum < 469775 || !name) return null;
+
+  name = name
+    .replace(/ /g, '-')
+    .replace(/&/g, 'amp')
+    .replace(/</g, 'lt')
+    .replace(/>/g, 'gt')
+    .replace(/"/g, 'quot')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 26);
+  if (!name) return null;
+
+  var bucket = String(idNum - (idNum % 1000));
+  return 'https://audio.ngfiles.com/' + bucket + '/' + String(idNum) + '_' + name + '.mp3';
+}
+
+function __gdNgExtractMp3(html, songId) {
+  var text = __gdNgNormalizeUrl(html);
+  var re = /https?:\/\/(?:audio|audio-download)\.ngfiles\.com\/[^\s"'<>\\]+?\.mp3(?:\?[^\s"'<>\\]*)?/gi;
+  var matches = [];
+  var match;
+  while ((match = re.exec(text))) {
+    var url = __gdNgCleanMp3Url(match[0]);
+    if (url) matches.push(url);
   }
 
-  function songFetch(candidate, options) {
-    if (candidate.encrypted) return epoxyFetch(candidate.url, options);
-    return nativeFetch(candidate.url, options).then(function (response) {
-      if (response.ok) return response;
-      return epoxyFetch(candidate.url, options);
-    }, function () {
-      return epoxyFetch(candidate.url, options);
-    });
-  }
-
-  function trySongCandidates(list, index, options) {
-    if (index >= list.length) return Promise.reject(new Error('song download failed'));
-    var candidate = list[index];
-    return songFetch(candidate, options).then(function (response) {
-      if (response.ok) {
-        window.__gdNetState = { transport: candidate.encrypted ? 'epoxy' : 'proxy', wisp: candidate.encrypted ? WISP_URL : null, status: response.status };
-        log('song ' + (index + 1) + '/' + list.length + ' - ' + candidate.url);
-        return response;
-      }
-      log('song ' + response.status + ' - ' + candidate.url);
-      return trySongCandidates(list, index + 1, options);
-    }, function (error) {
-      log('song failed - ' + candidate.url + ': ' + (error && error.message || error));
-      return trySongCandidates(list, index + 1, options);
-    });
-  }
-
-  /* A level download embeds its song info between ## markers:
-     ...##1~|~354826~|~2~|~Song~|~4~|~Artist~|~...##...
-     The level page does not call getGJSongInfo for that song, so capture and
-     rewrite the embedded copy too. This is also where the Jukebox learns the
-     online level's song ID for its NONG list. */
-  function eachEmbeddedSongInfo(text, callback) {
-    var value = String(text);
-    var cursor = 0;
-    while (cursor < value.length) {
-      var start = value.indexOf('1~|~', cursor);
-      if (start < 0) break;
-      var next = value.indexOf('##', start + 4);
-      var end = next < 0 ? value.length : next;
-      var segment = value.slice(start, end);
-      if (/^1~\|~\d{1,12}~\|~2~\|~/.test(segment)) callback(segment, start, end);
-      cursor = end > start ? end : start + 4;
+  var unique = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < matches.length; i++) {
+    var u = matches[i];
+    if (!seen[u]) {
+      seen[u] = true;
+      unique.push(u);
     }
   }
 
-  function rewriteEmbeddedSongInfo(text) {
-    if (typeof window.__gdJukeboxRewriteSongInfo !== 'function' || text.indexOf('1~|~') < 0) return null;
-    var out = '';
-    var cursor = 0;
-    var changed = false;
-    eachEmbeddedSongInfo(text, function (segment, start, end) {
-      var replacement = null;
-      try { replacement = window.__gdJukeboxRewriteSongInfo(segment); } catch (e) {}
-      if (!replacement || replacement === segment) return;
-      out += text.slice(cursor, start) + replacement;
-      cursor = end;
-      changed = true;
-    });
-    if (!changed) return null;
-    return out + text.slice(cursor);
+  if (!unique.length) return null;
+
+  for (var j = 0; j < unique.length; j++) {
+    try {
+      var p = new URL(unique[j]).pathname;
+      if (new RegExp('(?:^|/)' + songId + '_', 'i').test(p)) return unique[j];
+      if (new RegExp('(?:^|/)' + songId + '\\.', 'i').test(p)) return unique[j];
+    } catch (_) {}
   }
 
-  function withSongInfo(target, response) {
-    var songInfo = /\/database\/getGJSongInfo\.php(?:\?|$)/i.test(target);
-    var levelPage = /\/database\/downloadGJLevel22\.php(?:\?|$)/i.test(target);
-    if ((!songInfo && !levelPage) || !response || !response.ok) return Promise.resolve(response);
-    return response.clone().text().then(function (text) {
-      if (songInfo) {
-        rememberSongSource(text);
-      } else {
-        eachEmbeddedSongInfo(text, function (segment) { rememberSongSource(segment); });
+  return unique[0];
+}
+
+async function __gdNgResolveSong(songId, forceRefresh) {
+  __gdNgPruneCache();
+
+  if (forceRefresh) {
+    __gdNgInvalidateResolved(songId);
+    __gdNgSongInfoLinks.delete(songId);
+    __gdNgSongInfoAt.delete(songId);
+  }
+
+  var cached = __gdNgResolved.get(songId);
+  var cachedAt = __gdNgResolvedAt.get(songId) || 0;
+  if (!forceRefresh && cached && cachedAt && Date.now() - cachedAt < __gdNgCacheTtl) {
+    return cached;
+  }
+  if (cached) __gdNgInvalidateResolved(songId);
+
+  if (!forceRefresh && __gdNgInflight.has(songId)) return __gdNgInflight.get(songId);
+
+  var generation = (__gdNgGeneration.get(songId) || 0) + 1;
+  __gdNgGeneration.set(songId, generation);
+
+  var promise = (async function() {
+    var known = __gdNgSongInfoLinks.get(songId);
+    var songName = __gdNgSongNames.get(songId) || null;
+
+    if (!known) {
+      /* Do not scrape /audio/listen/<id> through the shared WISP transport.
+         The exact song URL is exposed by the official Geometry Dash song API
+         (field 10) when available. If field 10 is absent but field 2 contains
+         the official song name, use the documented Newgrounds filename pattern
+         for IDs >= 469775 as a deterministic fallback. */
+      var info = await __gdNgGetSongInfoLink(songId);
+      if (info && typeof info === 'object') {
+        known = info.link || null;
+        songName = info.name || songName;
+      } else if (info) {
+        known = info;
       }
-      var rewritten = text;
+    }
+
+    if (!known) {
+      known = __gdNgBuildPatternMp3Url(songId, songName);
+      if (known) {
+        console.log('[gd-ng-resolver] reconstructed Newgrounds MP3 for ' + songId + ' from official song name: ' + known);
+      }
+    }
+
+    if (!known) {
+      throw new Error('official song-info response did not provide field 10 or a usable song name for song ' + songId);
+    }
+
+    var proxied = __gdNgProxyMp3Url(known);
+    console.log('[gd-ng-resolver] song ' + songId + ' -> ' + proxied);
+    if (__gdNgGeneration.get(songId) === generation) {
+      __gdNgResolved.set(songId, proxied);
+      __gdNgResolvedAt.set(songId, Date.now());
+      __gdNgPruneCache();
+    }
+    return proxied;
+  })().finally(function() {
+    if (__gdNgInflight.get(songId) === promise) {
+      __gdNgInflight.delete(songId);
+      if (__gdNgGeneration.get(songId) === generation) __gdNgGeneration.delete(songId);
+    }
+  });
+
+  __gdNgInflight.set(songId, promise);
+  return promise;
+}
+
+function __gdNgBuildReplacementInput(input, url) {
+  if (typeof input === 'string') return url;
+  if (typeof Request !== 'undefined' && input instanceof Request) {
+    try { return new Request(url, input); }
+    catch (_) { return url; }
+  }
+  return url;
+}
+
+window.__gdResolveNgSongUrl = __gdNgResolveSong;
+window.__gdNgResolvedSongUrls = __gdNgResolved;
+window.__gdNgSongInfoLinks = __gdNgSongInfoLinks;
+window.__gdNgSongNames = __gdNgSongNames;
+
+/* Direct browser-native fetch is the key transport fix. WISP stays intact for
+   all unrelated traffic, but Newgrounds song MP3s no longer go through its
+   broken TLS path. */
+window.__gdWispFetch = async function(input, init, target) {
+  var raw = String(
+    target ||
+    (typeof input === 'string' ? input : (input && input.url)) ||
+    ''
+  );
+
+  var songId = __gdNgSongId(raw);
+  if (!songId) {
+    return __gdNgWispWithSongCapture.apply(this, arguments);
+  }
+
+  var method = String(
+    (init && init.method) ||
+    (input && input.method) ||
+    'GET'
+  ).toUpperCase();
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    return __gdNgWispWithSongCapture.apply(this, arguments);
+  }
+
+  try {
+    var mp3Url = await __gdNgResolveSong(songId);
+    var nativeFetch = window.__gdNativeFetch;
+    if (typeof nativeFetch !== 'function') throw new Error('native browser fetch bridge unavailable');
+
+    var replacementInput = __gdNgBuildReplacementInput(input, mp3Url);
+    console.log('[gd-ng-resolver] native-proxy download for song ' + songId + ' -> ' + mp3Url);
+
+    /* Never pass the game's AbortSignal into the actual MP3 transport.
+       Downloads must be isolated from the shared WISP session. */
+    var cleanHeaders = new Headers();
+    try {
+      if (init && init.headers) {
+        var ih = new Headers(init.headers);
+        ih.forEach(function(v, k) { cleanHeaders.set(k, v); });
+      } else if (input && input.headers) {
+        var qh = new Headers(input.headers);
+        qh.forEach(function(v, k) { cleanHeaders.set(k, v); });
+      }
+    } catch (_) {}
+
+    var songController = new AbortController();
+    var songTimer = setTimeout(function() {
+      try { songController.abort(); } catch (_) {}
+    }, 60000);
+    try {
+      var firstResponse = null;
+      var firstError = null;
+
       try {
-        if (songInfo) {
-          if (typeof window.__gdJukeboxRewriteSongInfo === 'function') {
-            var value = window.__gdJukeboxRewriteSongInfo(text);
-            if (value) rewritten = value;
-          }
-        } else {
-          var levelValue = rewriteEmbeddedSongInfo(text);
-          if (levelValue) rewritten = levelValue;
-        }
-      } catch (e) {}
-      if (rewritten === text) return response;
-      /* Show the active NONG's name and artist in the level page, like the
-         Jukebox mod's getSongInfoObject override. The body is plain text. */
-      var headers = new Headers(response.headers);
-      headers.delete('content-length');
-      headers.delete('content-encoding');
-      return new Response(rewritten, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: headers
-      });
-    }, function () { return response; });
-  }
-
-  function loadModule() {
-    if (!modulePromise) {
-      modulePromise = import(location.origin + '/libs/epoxy/epoxy-bundled.js').then(function (mod) {
-        return mod.default().then(function () { return mod; });
-      });
-      modulePromise.catch(function () { modulePromise = null; });
-    }
-    return modulePromise;
-  }
-
-  function clientFor(wisp, mod) {
-    if (clients[wisp]) return clients[wisp];
-    var options = new mod.EpoxyClientOptions();
-    options.user_agent = '';
-    options.wisp_v2 = false;
-    options.udp_extension_required = false;
-    options.redirect_limit = 10;
-    var client = new mod.EpoxyClient(wisp, options);
-    clients[wisp] = client;
-    return client;
-  }
-
-  function withTimeout(promise, ms) {
-    return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () { reject(new Error('timed out after ' + ms + ' ms')); }, ms);
-      promise.then(function (value) { clearTimeout(timer); resolve(value); },
-        function (error) { clearTimeout(timer); reject(error); });
-    });
-  }
-
-  async function epoxyFetch(target, init) {
-    var mod = await loadModule();
-    var list = wispCandidates();
-    if (!list.length) throw new Error('no WISP relay configured');
-    var errors = [];
-    for (var n = 0; n < list.length; n++) {
-      var index = (nextWisp + n) % list.length;
-      var wisp = list[index];
-      var client = clientFor(wisp, mod);
-      try {
-        var response = await withTimeout(client.fetch(target, init || {}), 20000);
-        if (!response || !response.status) throw new Error('empty response');
-        nextWisp = index;
-        window.__gdNetState = { transport: 'epoxy', wisp: wisp, status: response.status };
-        log('encrypted ' + wisp + ' - ' + target.replace(/^https?:\/\/[^/]+/, ''));
-        return response;
-      } catch (error) {
-        errors.push(wisp + ': ' + (error && error.message || error));
-        delete clients[wisp];
-        log('relay failed ' + wisp + ': ' + (error && error.message || error));
-      }
-    }
-    window.__gdNetState = { transport: 'proxy', wisp: null, status: 0, errors: errors };
-    throw new Error('encrypted transport failed: ' + errors.join('; '));
-  }
-
-  window.__gdEpoxyFetch = epoxyFetch;
-  window.__gdNetState = { transport: 'epoxy', wisp: null, status: 0 };
-
-  window.fetch = function (input, init) {
-    var target = encryptedTarget(input);
-    if (!target) return nativeFetch(input, init);
-    var options = init;
-    if (typeof Request !== 'undefined' && input instanceof Request) {
-      try { options = new Request(target, input); } catch (e) { options = init; }
-    }
-    var secret = hasSecret(options);
-    var method = (options && options.method) || 'GET';
-    var id = /^GET$/i.test(method) ? songId(target) : null;
-    if (id) {
-      /* The game asks newgrounds.com/audio/download/<id>, but getGJSongInfo
-         already returned the real file URL in field 10. Use that first, then
-         RobTop's mirror, then Newgrounds itself. If the game skipped the info
-         request, look it up once before downloading. */
-      var sourceReady = songSources[id] ? Promise.resolve(songSources[id]) : lookupSongSource(id);
-      return sourceReady.then(function () {
-        return trySongCandidates(songCandidates(id, target), 0, plainOptions(options));
-      });
-    }
-    var acctDebug = accountDebugOn() && /\/database\/(?:accounts\/|getAccountURL\.php)/i.test(target);
-    if (acctDebug) log('acct -> ' + method + ' ' + target.replace(/^https?:\/\/[^/]+/, '') +
-      ' ' + accountBodySummary(options && options.body));
-    return epoxyFetch(target, options).then(function (response) {
-      return withAccountUrl(target, response).then(function (value) {
-        if (acctDebug) accountLogResponse(value);
-        return withSongInfo(target, value);
-      });
-    }).catch(function (error) {
-      /* Never hand credentials to an unencrypted relay. Everything else can
-         still try the old proxy list if WISP itself is blocked. */
-      if (secret) throw error;
-      log('plain proxy fallback: ' + (error && error.message || error));
-      return nativeFetch(input, init).then(function (response) {
-        return withAccountUrl(target, response).then(function (value) {
-          if (acctDebug) accountLogResponse(value);
-          return withSongInfo(target, value);
+        firstResponse = await nativeFetch(mp3Url, {
+          method: method,
+          headers: cleanHeaders,
+          signal: songController.signal
         });
+      } catch (error) {
+        if (init && init.signal && init.signal.aborted) throw error;
+        firstError = error;
+      }
+
+      if (!firstError && firstResponse && firstResponse.status !== 403 && firstResponse.status !== 404) {
+        return firstResponse;
+      }
+
+      var firstStatus = firstResponse ? Number(firstResponse.status) || 0 : 0;
+      console.warn(
+        '[gd-ng-resolver] resolved MP3 failed for song ' + songId +
+        (firstError ? ': ' + firstError.message : ' with HTTP ' + firstStatus) +
+        '; refreshing once.'
+      );
+
+      __gdNgInvalidateSongUrl(songId);
+      mp3Url = await __gdNgResolveSong(songId, true);
+
+      firstResponse = await nativeFetch(mp3Url, {
+        method: method,
+        headers: cleanHeaders,
+        signal: songController.signal
       });
-    });
-  };
+
+      if (!firstResponse || firstResponse.status >= 400) {
+        throw new Error(
+          'Refreshed Newgrounds MP3 returned HTTP ' +
+          String(firstResponse && firstResponse.status || 0)
+        );
+      }
+
+      return firstResponse;
+    } finally {
+      clearTimeout(songTimer);
+    }
+  } catch (error) {
+    /* Do not fall back into the known-broken Newgrounds/WISP transport.  A
+       failed song must never poison the shared WISP session used by online
+       features. */
+    if (wispDebug()) wispDiag('[gd-ng-resolver] native-proxy download failed for song ' + songId + '; WISP fallback intentionally disabled:', error);
+    throw error;
+  }
+};
+
+console.log('[gd-ng-resolver] native NGFiles proxy song resolver v6 installed');
 })();
+
 </script>
 <script>
 window.__framed=window.self!==window.top;
 window.addEventListener("message",function(e){if(e.data==="gd-focus"){window.focus();var c=document.getElementById("canvas");if(c)try{c.focus({preventScroll:true});}catch(t){}}if(e.data==="gd-fullscreen"){var c2=document.getElementById("canvas");try{if(document.fullscreenElement)document.exitFullscreen();else if(c2){var r=c2.requestFullscreen||c2.webkitRequestFullscreen;if(r)r.call(c2);}}catch(t){}}});
 document.addEventListener("click",function(){try{if(window.parent!==window)window.parent.postMessage("gd-click","*");}catch(t){}});
 </script>
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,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"><title>Geometry Dash Webport</title><style>body{background:#000 url("ref/fondo_gd.jpg") center/cover no-repeat fixed;margin:0;height:100%;color:#ddd;font-family:monospace;overflow:hidden;}#app{display:flex;flex-direction:column;height:100vh;}#stage{flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center;}canvas{width:min(100vw,calc(100vh*16/9));height:min(100vh,calc(100vw*9/16));background:#000;image-rendering:auto;outline:none;display:block;user-select:none;}#midbar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:8px 0 6px;font-size:12px;color:#aaa;opacity:0;transform:translateY(120%);transition:transform .55s cubic-bezier(.2,.85,.25,1),opacity .45s;}#midbar.in{opacity:1;transform:translateY(0);}#bars{display:flex;flex-direction:column;gap:5px;transition:transform .5s cubic-bezier(.2,.85,.25,1),opacity .45s;}#bars.fall{transform:translateY(30px);opacity:0;pointer-events:none;}.abrow{display:flex;align-items:center;gap:7px;}.ablabel{width:100px;text-align:right;color:#888;font-size:10px;letter-spacing:.5px;white-space:nowrap;}.abtrack{position:relative;width:220px;height:8px;background:#111;border:1px solid #333;border-radius:4px;overflow:hidden;}.abfill{width:0%;height:100%;background:#ccc;border-radius:3px;transition:width .15s;}.abpct{width:118px;text-align:left;color:#999;font-size:11px;white-space:nowrap;}#bootbars{display:none;align-items:center;gap:7px;}#bootbars.on{display:flex;animation:bootdrop .5s cubic-bezier(.2,.85,.25,1);}@keyframes bootdrop{from{transform:translateY(-16px);opacity:0;}to{transform:translateY(0);opacity:1;}}#bootbars.done{transform:translateY(36px);opacity:0;transition:transform .5s cubic-bezier(.2,.85,.25,1),opacity .45s;pointer-events:none;}#fps{display:flex;align-items:center;gap:5px;color:#999;will-change:transform;}#fps svg{display:block;flex:0 0 auto;}#console{flex:0 0 auto;height:18vh;min-height:90px;max-height:200px;margin:0 8px 8px;padding:6px 8px;overflow-y:auto;font-size:12px;line-height:1.35;color:#999;background:#0a0a0a;border:1px solid #2a2a2a;white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text;transform:translateY(135%);transition:transform .55s cubic-bezier(.2,.85,.25,1);}#console.in{transform:translateY(0);}#fsBtn,#clearBtn,#saveBtn{font:12px/1 monospace;color:#ccc;background:#0a0a0a;border:1px solid #2a2a2a;border-radius:4px;padding:4px 8px;cursor:pointer;transition:color .2s;}#fsBtn:hover,#clearBtn:hover,#saveBtn:hover{color:#fff;}#credit{color:#888;font-size:11px;white-space:nowrap;}#canvas:fullscreen{max-width:none;max-height:none;width:100%;height:100%;}#canvas:-webkit-full-screen{max-width:none;max-height:none;width:100%;height:100%;}#errOverlay{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:50;max-width:min(92vw,720px);display:none;background:#1a0000;border:1px solid #a33;color:#ffd7d7;font-size:12px;padding:8px 12px;border-radius:6px;white-space:pre-wrap;}#errOverlay.on{display:block;}canvas{touch-action:none;}#midbar,#console{display:none!important}canvas.gd-hide-cursor,#app.gd-hide-cursor,#app.gd-hide-cursor *{cursor:none!important;}#gdLoad{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:#1e1e1e;color:#ddd;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;transition:opacity .7s;padding:22px 14px;box-sizing:border-box;--gd-tip-bottom:calc(env(safe-area-inset-bottom,0px) + 6vh)}#gdLoad.off{opacity:0;pointer-events:none}#gdLoad > .gd-wrap{width:min(470px,92vw);max-height:min(90vh,92vh);overflow:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:80px}#gdLoadPct{display:none}.gd-bar{position:relative;height:12px;border:1px solid #fff;border-radius:2px;overflow:hidden;background:#1e1e1e}.gd-tray{position:absolute;top:0;bottom:0;width:22%;background:#fff;animation:gdTray 1.8s linear infinite}@media (prefers-reduced-motion:reduce){.gd-tray{animation:none;left:0}}@keyframes gdTray{0%{left:-22%}100%{left:100%}}.gd-phase-title{color:#fff;font-size:15px;text-align:center}.gd-elapsed{color:#888;font-size:12px;text-align:center}.gd-phases{display:flex;flex-direction:column;gap:6px;font-size:13px}.gd-phase{display:flex;align-items:baseline;gap:8px}.gd-phase-marker{color:#fff;width:14px;text-align:center;flex-shrink:0}.gd-phase-ok{color:#2ecc71}.gd-phase-name{color:#fff;flex-shrink:0}.gd-phase-detail{color:#888;margin-left:6px;flex-shrink:0}.gd-phase-dur{color:#888;margin-left:auto;flex-shrink:0;min-width:36px;text-align:right}.gd-sep{height:1px;background:#333;border:none;margin:6px 0}.gd-log{color:#888;font-size:11px;line-height:1.4;max-height:96px;overflow:auto;text-align:left}.gd-log-line{white-space:pre-wrap}.gd-log-line.error{color:#ff8a8a;}#gdLoadTip{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--gd-tip-bottom);width:min(92vw,460px);text-align:center;font:400 14.4px/1.5 system-ui,sans-serif;color:#8aa6d4;opacity:1;transition:opacity .22s ease;pointer-events:auto;cursor:pointer;user-select:none}@media (max-height:520px){#gdLoadTip{position:static!important;transform:none!important;margin-top:12px;width:auto!important;bottom:auto!important;left:auto!important}}</style>
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAd9klEQVR42pWbd5gcxbX2f6eqZ2Zn42zQipUQAi5BCEQ22CAuxhEDkpAxwaRLsAL42ghMEr6+ZBBgGyNAFsmALJJxENEB29iPjTEKgAUYBBIKCLS70kqbd0J3n++P6pnp2V35+pt96pnZDtV10nveU1UtjPgIoKju2UDQP53Bwelkw8PxtY2QlJavQEQAKB4r/VP66c6IKKiUulctX1/qR5VQhXc2KIIweSKIKT4LZMR9sWfiupfiQSGnnnRK0q6iOvUsg9XLJLNpx2hySukJxY50rxSFHbPpHbhae3LjJAuECoGgIaCK1k4hyO2KiKLDR+JELokfH23xkcUD4sQHVYIQrrrrdRYt6UQRLjlvLDd962A86y4XKV4taEkTrg83bqckbA5J+Bjpg/xHkN6ONKbaqa5eQKL+PpEN2bjIUtYFqLa00Z99RLsGv4gfRoYRJFTUBwIBX/E5jk9u/Su5MDKsEtNmhT4rTQYgiqiUvAMgDOH7bwcsWRdy2TctIvCDewLO28vynQMMYsr3xz0HiVQddWUUEp5iUx5ecwPVR+xDzad2wda8CclPVOpqXsbLnCvy/sfFzrzi2HSgZRzd2RfW/LP14BX/SNLd6wNCpj7gP49QJjRugnyAhCC+z+as5dT39iQ/3IXiskrZMqoxa5UEcdbUrk/o6e7mmksN/3uRIH0+CTEsuDvgF1vrMc1taBQORV9XIpePfVJATQL2qgk5LtPN9L6/s8uaamqOPQHvsJSQ+9PnYPBF1fEniny8GS0qQPdK0bXlUb+34eDT5vSy+u1tgFCTNgQKNekELzy5D0fs+S4EEPqKL4YukhQ0Zmotm6ligGEMAhRUYkHS+TG2v5tr5lmuvQi87T4aCP97jgKGWxbuIAw9ZMy4sv3DYh+VISgI6hvWDaX47VATP9o6nvlDXcxqW40ND4QjZyLZpw/URP8S1d1PENmQNQB0bJujOwY/n/dTdHQMAlBXm+CVv5zPb148ke6eHE+/GEJCwArBgKE/sARiwFgQC8aAta4Zi5jomDFgDVI8Zi1SPL7tE2zfVq6eZ7n2m4LtDpyPGCVRUK49R7nm2wbbtxXduiVCRdc/xv0W6/oVKR9zz7W0+1XMW9HMRS9VMdSxCV7bAuFRSPfgZ+nrvlgAT9dnMgwMXS2+SmChEDiFDgwW+N61f6G/b4hQlb33qgYvgVpDoT3PxkIVoedFyCzDwXUkUhchWiMg7dyE6XXCX/ff4O3w3WkLBM5jvIJy7TlEntBJaA3SOrHUqesxgsYIDMR4YFPueYFPaC2PvCOkvDx3HbcaMfvi7b2LyPbOK8ONDQ97GKZpf75NPCpiVEPl+RfXoAptu9Rw+tfSQBJJTyT31gb+PtiAii0LVkInF/QaD4U4OKhC50ZMdzvzL7Fc/22D7Sm40I5SmRpBVFEjWF+5/lxQMdx6VzshILvsXkrBEZKUxqDGIJ6JUrnnvAW4/y3Dgek8Z33ye6p3ORKb3zxW6tInGwYL06WgEICQJ5UoG3PaiXsiCFs6Bnh06TYIDUPtY9m6fgcvDbRgjMXYBCZyQTEWsV503GLEw0rZRcUYtHMTsqOd+fMs118q2H4nPOLiWi1gIq0Zl+6kADeco1xzicF2t6OdH4GV6HkWMV7pt7GJKNwSSOm3O3/TW81s2ZJjcHk7hDUwlJ9uyAWHawAaQJXpZ799G7FWSCYt5507mYMPGYsV4dXXFPUOZeC51Ty2fSKdYRqijtUmwHpR/CVQ67lz1pZ+Ywz6yQbM9k+c8JcIpt9HTSSwB2Ki2DHqjktZGSavXHeucvW3DabrY/STTRGWeGATSPE5nnFjsdb9Nu63Go92P8Vzm8cwsPIjSLSAr4d7GmqbBKAFMNlennugis6hg6mqrWLsuHY+f+wedHVMoLV5DH3PfsjqtT739O8DNosQVlIxE88IzqLFsNCP1yLbP2b+pZbr5ylmMHDpUYbRvLCIIeIIWIQfagSTV244B1DDrQs3E4ogu+5T5JNRFFiQRBRLgDUxemb5Y+8YTu/qIMy1YiUc64mS0hDwgSyktZOJVVshkUK6POow1DbtR/+z7/P+39qZ3XkMAzYFtlDic4xKfMqgp5vWINs2O8vPE8xQ4JSlIMW8roaCbzCiGAlLRELCKF2G6uCmoFx/DgiGWxZuJjSCmbBPidKpMeCZiBGDWlsiaQp8ENTi5yDMWkxaE14ZsgUKCqEgOUXzAVo1hlxHCz0vrGH1Wpiz/Wg2Ue80bSyKqaCUWk70TsBQ0U3vIls3MX+e5bp5gsn7YGMEH0FtNfmgirnf66epVllwRTUJGUKDoIQPDuCch5i8cu3ZgBhuWbiJEIPZbRIYibKAV3IiCl4JjFHolRS+RK4WCh4KmmwlGKhGgEAhzFny7Ur2ne1s29TJ0p7dWdSzB/2JaiTlOe4uBqOhEzxiemWai+Prm9YgnZuYf6kT3vo+mDj1NuBVkyfDnGt6eOyPDZDPghEWXN2EV+iBQi5SZkzRAragXHtmiKjh5oUbXTjsNsmhvrVlR4yyQPHmQDyXSUIXax4KQbaaLfduYrNfi49lSIWNhRpeLezOb7O70BEmnXZthLYCUpeJLKiYcjkQEcIQ3nsD07mBq+YZrrsUJ7yUUyOAmAR5m+HiqwZ58s/1TPrZs+S7O7n7wq+DybPg8jq8oIAEYUkJGuMZNq9870wlCA233bOeMJmCSYdjxMW9hkRpUEtjFWMiSu0D4KkKhAGF0HD2jqm0hykcJMTyrCl+WyRhXX+Rm8lw3q8K765ENr/rSM5lBusX3DU2XjUY8qaaS+b3sfS3KQ5btowxRx5MYKAq/RR3n3UahFkWzEviSc6FVsQVyjRbSOSU685UgsDw/R+vIRQLkz+FGIdOofGKRUSMkEUKCMFhgPqIQMEY8morasQKTm8tiOdcfnDAnY8zP1V03Wpk07uO218m2KDgrGfK4A6QDyzfvnqQh1+oZ/JTzzD+yMNoEsVXCI//AkNLnuLus09HC1luuxS8iCVpBR44pXh5uOlsF363L36HwBrs5CMd1liJoZSACSLvCHHFkKN9EQePcvkooO6sbsHzXHmMRj5ZRn1duxr56D2H9pcZxC8LX3x+0YL9fcLfVvik9ptCzUFTSIiSjC7zgKpDD0TGjuPvb68h6wu1iXLKlVjdVRyczcGNZwFYbl/8lsOoSYc7o8XlKcqnQeSHGrmDUipsVCJFxJoag5qIWlqvXASJo27hurdiwitSKFQovkhqisSnqSnkxV82M7HrFT64+EJ6BgbpBnqA3o4O1s+cyWENH7LssXpqa7WC///yZejuHzmXZXPKjWeFXDHXIB/+g/Cfr7mHxeUoxrP6iBapSxgBVCScWAsRuyuyPLFRejGeY3e2qAhDuG418tG7juRcJthcWCk8lV7gnhqwa1uOXz83gZbVz7Di62eyqb+fjR2dvDFjJlN4i2VPtTLGG3SpKRL+7ifh9GvgjO9Cz1ASbFWJ74Ngh5Sbv65OCRveJlz7ZlSRemWGGHmAaskDQjeyYjlrTdQsEn0XS9BiJiDyhvCDfyAb3+HqSyJ6O+SjDJtvMglCqSKUZNRXVPUUBti1pZfnfzWBzLu/5c1TTuMf06axv67mmafbGGN6oJAvmf7uJ+A7d4Iecgy/+0ea064J6c0mQLwKTzBDys1nRErY9C7h+2+Uy3XjRSwzAAUjChIG5RQRKx7irZhf8RwOYIRwzUpkw9vMn2e54VIwQ/5wpwSvloJt4ltXGb57i4dvG8FUuXwWFiC/gz1au/j1L5tpXfd7DtTVPPNUIy10Irm+Uk8Ln4DLfgD2hK9Td+8vqLvjUV5aneRrVw3RO6AjwsEMKTefqlxxkUE2vUP43kokkURSqTIGKHiOkJQxQCpzVRk8VMF4GOOhGqLvrULWv8018wzXRYVNmeFEPu/VUrCNzLuqlweXVaF+ATUht1w/BhNuh2AACfIo3ezZ7PH7n1dRXSO0yFbIFVxWUbh7qfCdO5TUjLOpv+EeTFMdusfXEM/yh8vO4bTvDvLUddCQrpiSxgwqN50CRg23LX6HsKoaOexoyMV4gCs+fJfsjXVWk5HTx6hGVZUhWPEyrHuT+fOEa/87Jnz8PpMkTwPfuryPJb9OMPmJZfg9XfxozplYL8uN8xswkkMpOHcMAnZrzDnl+Q7mVU0kfED6lHNpvW0x0lxFmIJ8DhJfPB4z5Qhefv1P/PltmP4pypOkRbI0oNzwVQjVcMd9K/DJE+6voCGiHl5pkg03TaXY4eVNeR5WDOGqP6Lvvso18wzXfkuwfb7LS0ZdN+IKnGyQZu7V3TzxhzSH/fwZdj36CEKBqtqn+ME5Z2IpcN2lVZiwUK4AtVgNOuEXLrVccYdP3Wnn0fbDxVQ1JdEEDIaQ683Sf9VcvDf/zA9vskw7UaFDUdXKaVoF2w83zgwREe5Y/CZ3BnBXAB424gFhsS7xEDwYbfFBQ8LXX4b3V3HNpYZrLxZst1+euIg5S863zL1mkMdfzrDf48sYf/QRtIiTzT/xyww88hQLzj0N8nmun2cQDWPCO4a+8KeWK2/PU3/6eex51yKqM0lCA0NAmM3S/e056LNLufNGw9wZirSHJaalaEmhRTrn9cMN011ofn9xSO0SuO0iwZOtUWGk4pA/vtoTFXYChB9vRN9bxfzLIuF3+OWUpq5CEXX0qKdHee0Nn+Q+U0hNmTJsCQeqDpqCGTOOP/z1feZfBOkEruxVQdWycInHlbfnaDj9PCbdvYhMfQorQh9KbzZLx5w5+L9cyp03esw9OUA6KgnZaFP0KHj9yg0ngfqGOx4MmTpBMQyCboXBHUowNBjRS69UVoqJZlpyWaynHP9pxXb5peqs7LrqsikwJgMvPJ5ht66/8OG3LmTH4CBbgS5gR0cna0+byWGZD1n2eC3ppAsdVVD1WPhTjytvy9F4xvkcdO+9jG9I0ShgUfLZLB/NnkPu6aXceVOSuSeHSGc4ErR1lBY4lpV4Vzm+NsQz8MFHYAidBwShEA4NoD1boWcrZPsg8BERxBjMbvsQpJs4ba6y4p0I8cJRHhS6FLNHU5bnnxhL61vP8I/Zc/loIMuGLZ28MeNkpvAWzzzdypjkkJuICYksb7lyQY6ms2c54euqaHKwzEAux3uz59D/1FLuvLmaOSeHyLag5H2Vz49awQktn4CsB7bAK+/CaffB+EY4Zm8QfTSp+d4C7/zKcmLqq2yjalj+s5BMQjKFFgoELz/NWLONZ38Ah+9PieuLlGmuawaS9azvqeekr3eweZ9pBB9/xEH2LZb9bCxjbJdTsqoTfqnligUFGs+ZzUEL72JcTZIGIC/Qns3x2qxZdD31GD+6tY65M3JIR86FTRgTOgcMgQyADoIMRZaP2isbYOZjkAxh8QVwyF5JjCMkWq57zbAm6iYl+nsRVexRJ9FRaGT65bDiTSAr4McGUmxBCLk+9qjbzvNL6hj/3jIOMq+z7PFaxtAJQ/2lsFm4RLhiQYGGs2Yx6c67aK1JUhcZcGs2x/JZs9j25GMsvD3DRSf7SHsO8qADkYU7QT4C2ex+0wuSq/TMv21ywveFaa7e27DfGBjbAG5loxjPxQKHUWJKFLUeprEVjp1J+8u/YPqVPTz3PeVT+0Z+mnClnHqOnaoJwBtgj6osv3vEoypjaAl2QL5QKtEXPma4/DafujNmsfsP7qa2IYEo9ALb83lenzWLjseXcs8dDcz9XA5WDzrNxCxLGBlxeAhE7dWNMOOnsE3raNj/cHZP/YW2uhBronK4uChR4gHDFuGV4qqLcXPvja3YI79Mx2u/ZdoNPTz3v3D43iBhNK8YCws3t+8zQXx0O0hQ7vruX8Bl94akp59P4/X3oJkkg0BOYCibZc2sWfQ/9RgP/aiB84714YNBt2oUuKxRFjIC0jCauygqJBRe3ahMfxS2SR32wKMxtdW0BkI0V+qKoVJ9La4WcGtwxRAwSNSKa24Yi9Q3OyUEDUy/EVZ+UM4EEllGg2i2OfqWfPn4wp/BZfdC8ivn0vDde0mMS6JGyaJ0Z7O8N3s2Az97jPu+X8d5xxTQtQOl8BKNhVrM6hJWesDfN8KMR4Rt1GGnTEXqm5F0HTa2CmUq57WGY8DIRU81xSrRYjIt2E9/hXY/w/QbYcWasvAE0e/ilHvU1Ie7nhYuvw/McWdQc8mP8MZVQRqyIvQM5Vj3jdkM/Wwpi2+v5b+mFmDdYEW/cawpYU9QmZJf3QDTHla2ah32kP9EGlugug7xvArSZip2eBjjStWSAgS8BHsecBCZif8RLUMZty4X1Q4m04L9TKSEm2DlmmHx6cfiNID7n4crHlDCI2ZQNfsOZGwDYZVQyMFgb5bNF84m9/OlLLo1zX8dnUc2DFUKXbK4VFo91l7dADN+Atuoxx5yLFLfAmknvBohtl0FI/GNN2j0F7pvUaSxhWvPmMbck78CtQ0xbyh7iWkcgz36JNr9DCfdJKz4YJgSgmi+PYAD9oHGDPDJOrAhpA2FARjYkqXzgtn4v1zKoptTnDe1gGzIlXlCMFxQHeENKPxtPUx/CLaZRuyhxyGZFqipR7xEudoteYDGQ0CQTAu2sRXbONZ9t4xnyheP50tt1cw5ZHcaD/uMmwsoYoQUtWkwDS3YqdPoCBuYdhMsfz+eEsuxf/Qe8Ku7EjT3v8Pg/8yk8FEH+c4s3d+ejT6/lEU3Jjhvqo9sKFQoUIa7fzDS8q+sE2Y8BF2mETt1OpJpdW5vbRT0keci0WRuXAEi4CUhkSo1Gbcblx+1H4sW3sVrL/2aOVMPROsaKzCh5A3F7HDMyXSEjUy/BZavAQ2kNGAJgTwc3Sj88u40mY436L/4RPovPxf53VIW3WCd8Bt9tx9pFCErhS9f88p6mPkTdZY/diampQ1qG0qWr2hotEwgERUWcciq0YqOKliPyQcdwFQzwL333sstt9zCNybU0rz/ZPASo4OlMS4cjp1JR9jIjNtgxftaYUkNgFzI1LqAZXelaOhYhXnlaX58g+G8YxTZGEa4oRXeM6rlo2te/RBmPgRbacD79PGY5jaob4xWjEchd6Wp5eKkqDEu5vu70b5uwr5u1Etx+eTdePj+++jo6GDVqlWs+M0LfOPIydCQiYWBGZE2TWYM9rOn0B44JSxfI+VUGAAFHwbyTE3neOaHhgdutU749UFZSQGVXlAE1GFKWb4BvvoT2EoG+6kvQmMr1DUiNlEaD2LcbLAMU0BYmhSNDkYzwpJMccBhhzO1psC999xTIoS3LriVWeNqaJ48CbwEJkqHpWbKv01jK95nT6E9yDD9+8ryD4ZnBoU8TE2HnHNwiHwYjoz3ohfEM4Bf/n/FBpjxILRrBnvkl5GmsUhtAyYRuX0Rp0TKmSte4xR5QHEBsXiRtIzj8qMn88gD99HR2Vm6Z9WqVSz/zQtceMQkpC5T1uooniDGYFrG4n3+VDqCDNO+DyvWVnICfKcENmv5WDASOCvTqftesVGY9gC0ayP208djGscgNQ2R5SMjNDRhMmNirQXT0BIpJaYAKe5sEAuJFAccejhTq7IsWrSosiRQZcGCBVzYWk3zPlOi2eHRCihbqitMcxveF86gM8ww7YewYt2wuI4LPpzsBOK8wa8Mg5UbYdr9SgcZ7GdOwDSNhbpMBHjFMQjiJdxMcKzhJUqZS0tEyESrFlaQ1vF856h9efj+xbS3t4+oi1atWsWq3/2abxxzMNQ3jq6AGDiKsZiWNrwvnUGHNjL9R7A8UoIOt3g4SpgMO75iE0x7EDpoxB59Iqa5FWoz5ZiPFmzUDwh7txP2bkd7u8q/+7ujWDJxKuw8QBIpDjj0EI7y+ll8//0lV44LpGK49bbbuWBiNS2TppRWh3bWtJgdmsfjfenrtIeNzLgbVnwYi/VYvTCqR0T/r9zoSE47jdipJ2KadnHCxz0xDnalMdjK80XWW1wY0SI7am3jO0fuxZIlS9nS3Q/pWjRdC6VWAzV1vP7+Olb96Q9ccNQBUNc4Ms/GiqZS8yymZTzeV86inSam3eOUUEL6f9VCZ/mTSsJPc6mu5PbDnm3tKGOKnY8roIQBIhxwyIEclcix6IlfINW1rqWj7+o612ob0HQtt9//KBdMqKVl8v7l5a6oyai4EJGllvF4x59NhzRx0o9hxXodVWiNfa/YCNMegg5pxBwzw5GcuozL84yGP7Fnxq1f4gHRjswSD7DuxksPnsiSXz1PZ9+AEzwdCV1di6mudbSyJoPUNLBy7Ye8sWIFF356f6Shye0DjFrRDUtltBiE6H9jsWPGk/jKuWyVJqbdD8s3SCz3x1hjJPz0h53w3rEzsS1tSG1TeT+gteW+xUTFWnG7rivc4udLIRDtHnNMEEPSCPvrIPc9/3tIVUFNXblV16PVdUhNPVKbcdtjEilue/JZzp9QR8t+k9yaYUzLxfkDLeKIrcQS0zoe78Tz6JAmZjykrNgwPAPA8o0w41HoME14n52JaW5D6jJIxbOk3LeUS/cKL6x4dmy5ugyCbjXogT8up31HtxO0pmFEo6YBqc84JaRreWPtBt54533OP3IyNDRVxpo1w0DUjsgQZsyuJKZdQIc0Mf1heG1jWQnLo2msDtOEPe4UTMt4R2+9RAlYR/RpY0oYgUWxe4rTfwrGrYwb/DDgsb+sdAVRdf2ozdTWO9Cra4SaekIRbv/NK3xjQj3Nk/eNdoua8q7uijbKsUgJdvosOk0zM5bAa5tg+SaYsTQS/nOnYprHleltKcxs5e7xWJ/Ed7EPG48psUHnAZ7g9tZI6GN7tiE1dez0YyxS2xDb7BPyxtr1rFzfwQVHTOKONWuhp2f45pqRy2zDjtvW8ciMWXQ++wBfeqQLgL6qZuxxp5arOmN3creUN2AokXfYysIn9qn1CyQIS+8peSg5Y4OUl1D2TORZX7/b6MJLhPANTe65yTQQotbjB6s28tSpR/LgAfuw/bU3kHCkuLITnZYicuwEvK9+k/4VL4GG2MlHuBno2sxI4Ue+pFI6JiNK38rPnoVtJFMBxoQQUPBUZYsNgt29TIqzxiWYfPrFlULH19psiDRUu8WMbQMQuJVhSdcQ5ANmHbw3t/1zLdo/MOoeg/9LChkzDu8Lp6O5IRdO6Rq3r2fUDQuj9CMgyVQFARv++VzubdJjq7AaoEKHJ9asYmvP7nX7t3DoypdIt95MX2YXjBEHsJS394BgEsbNek9orNgS8BbKpEwVc0+YimQLFffa2IJRvD8ZdTlPCFSH8SPBRyuYcpwkDiEMogyFQjanZIeEoZ5ecp0psrks+VyevF+gMbeDk8M3aPjUWOhpB2tXeoj3DAODp2T2StP1l0/45y2XcOt+50Svtw3HAA/b0oqGITrQN3IDRSFAB3OlfQLoTtx1eByL7OSa2OtVySpIVkEYoH6h8lzFGAXxkoTZIbfGWX5dkSuDP9FWo9Qe0ARvrkdS1c962MRzau2Wqq6Otqap45n+5xd5S3bhudajRo7H81CvHoKAcGtn6Q0T/gXcleUfDQYrhdCdKSgKR5NOE+by0NsVL1HL2/IBvATS0lZmhdGps83bzEq8gxw7Ga97LSRtB+ItM3Jpd7ckErfS1adj97LU7dnAVR8u4aStf0cqpshHy6mjV4Bx0qH/5rXx62TUa2y0T3FYH9bupF8bvawlnO39k7sSfyA5cSzJPQR2bFOqEgvk4p4djhdVDd1PMvGS+eAjdvvCGJr2ruN/1j7IFR8+SWMwMOpg2OmAhw1EdkaE4nxdKtYjdLjixQ5br/j3WrMOcHvuOe7xl5EeV498ugk2vAmJxMuYocUQ2xUc3lY9Dr/wAgX/4HDf/6BjPWz/03q6qOd3rZ/hry2HsqFuIkOtEyAI0G1bSrBV+c7ov/EG2YhkEO9jtBBRV4fUNRIODiB923eKKNWi7JXM89mtf+arfX9i11ql+thD8CaGsH45+IW3SMkJcsrQ5hH4oXdWtzHkP0K+8EVaGiXbths73h+k7812/B2DFAIPv7QpUXcateWXJ/g30uG/e1l8z22w07s9DalK+aTH1VB/xERqJ7fgdX0A3VsUz3uZhJwrpw19vFN+ogtJkUvPJluYj++3aUMtMm4X/GSagNROCM3/Dfk79YCd3DMcSnX0vDRqv0byeGEOtnbAUA+kbQepxAIYWiznSzb+PNnZQPTOTIagMI2sPwPCw1AdC6T/1QhGvCMo/Nuf0rZ8+f/zFdXo9fzKpDGElW14sopq7zls4ldyce+O4sl4L/8Pd9pSuG1LvXMAAAAASUVORK5CYII="><title>Geometry Dash Webport</title><style>body{background:#000 url("ref/fondo_gd.jpg") center/cover no-repeat fixed;margin:0;height:100%;color:#ddd;font-family:monospace;overflow:hidden;}#app{display:flex;flex-direction:column;height:100vh;}#stage{flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center;}canvas{width:min(100vw,calc(100vh*16/9));height:min(100vh,calc(100vw*9/16));background:#000;image-rendering:auto;outline:none;display:block;user-select:none;}#midbar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:8px 0 6px;font-size:12px;color:#aaa;opacity:0;transform:translateY(120%);transition:transform .55s cubic-bezier(.2,.85,.25,1),opacity .45s;}#midbar.in{opacity:1;transform:translateY(0);}#bars{display:flex;flex-direction:column;gap:5px;transition:transform .5s cubic-bezier(.2,.85,.25,1),opacity .45s;}#bars.fall{transform:translateY(30px);opacity:0;pointer-events:none;}.abrow{display:flex;align-items:center;gap:7px;}.ablabel{width:100px;text-align:right;color:#888;font-size:10px;letter-spacing:.5px;white-space:nowrap;}.abtrack{position:relative;width:220px;height:8px;background:#111;border:1px solid #333;border-radius:4px;overflow:hidden;}.abfill{width:0%;height:100%;background:#ccc;border-radius:3px;transition:width .15s;}.abpct{width:118px;text-align:left;color:#999;font-size:11px;white-space:nowrap;}#bootbars{display:none;align-items:center;gap:7px;}#bootbars.on{display:flex;animation:bootdrop .5s cubic-bezier(.2,.85,.25,1);}@keyframes bootdrop{from{transform:translateY(-16px);opacity:0;}to{transform:translateY(0);opacity:1;}}#bootbars.done{transform:translateY(36px);opacity:0;transition:transform .5s cubic-bezier(.2,.85,.25,1),opacity .45s;pointer-events:none;}#fps{display:flex;align-items:center;gap:5px;color:#999;will-change:transform;}#fps svg{display:block;flex:0 0 auto;}#console{flex:0 0 auto;height:18vh;min-height:90px;max-height:200px;margin:0 8px 8px;padding:6px 8px;overflow-y:auto;font-size:12px;line-height:1.35;color:#999;background:#0a0a0a;border:1px solid #2a2a2a;white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text;transform:translateY(135%);transition:transform .55s cubic-bezier(.2,.85,.25,1);}#console.in{transform:translateY(0);}#fsBtn,#clearBtn,#saveBtn{font:12px/1 monospace;color:#ccc;background:#0a0a0a;border:1px solid #2a2a2a;border-radius:4px;padding:4px 8px;cursor:pointer;transition:color .2s;}#fsBtn:hover,#clearBtn:hover,#saveBtn:hover{color:#fff;}#credit{color:#888;font-size:11px;white-space:nowrap;}#canvas:fullscreen{max-width:none;max-height:none;width:100%;height:100%;}#canvas:-webkit-full-screen{max-width:none;max-height:none;width:100%;height:100%;}#errOverlay{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:50;max-width:min(92vw,720px);display:none;background:#1a0000;border:1px solid #a33;color:#ffd7d7;font-size:12px;padding:8px 12px;border-radius:6px;white-space:pre-wrap;}#errOverlay.on{display:block;}canvas{touch-action:none;}#midbar,#console{display:none!important}@media (hover:hover) and (pointer:fine){canvas.gd-hide-cursor{cursor:none;}}#gdLoad{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:#1e1e1e;color:#ddd;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;transition:opacity .7s;padding:22px 14px;box-sizing:border-box;--gd-tip-bottom:calc(env(safe-area-inset-bottom,0px) + 6vh)}#gdLoad.off{opacity:0;pointer-events:none}#gdLoad > .gd-wrap{width:min(470px,92vw);max-height:min(90vh,92vh);overflow:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:80px}#gdLoadPct{display:none}.gd-bar{position:relative;height:12px;border:1px solid #fff;border-radius:2px;overflow:hidden;background:#1e1e1e}.gd-tray{position:absolute;top:0;bottom:0;width:22%;background:#fff;animation:gdTray 1.8s linear infinite}@media (prefers-reduced-motion:reduce){.gd-tray{animation:none;left:0}}@keyframes gdTray{0%{left:-22%}100%{left:100%}}.gd-phase-title{color:#fff;font-size:15px;text-align:center}.gd-elapsed{color:#888;font-size:12px;text-align:center}.gd-phases{display:flex;flex-direction:column;gap:6px;font-size:13px}.gd-phase{display:flex;align-items:baseline;gap:8px}.gd-phase-marker{color:#fff;width:14px;text-align:center;flex-shrink:0}.gd-phase-ok{color:#2ecc71}.gd-phase-name{color:#fff;flex-shrink:0}.gd-phase-detail{color:#888;margin-left:6px;flex-shrink:0}.gd-phase-dur{color:#888;margin-left:auto;flex-shrink:0;min-width:36px;text-align:right}.gd-sep{height:1px;background:#333;border:none;margin:6px 0}.gd-log{color:#888;font-size:11px;line-height:1.4;max-height:96px;overflow:auto;text-align:left}.gd-log-line{white-space:pre-wrap}.gd-log-line.error{color:#ff8a8a;}#gdLoadTip{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--gd-tip-bottom);width:min(92vw,460px);text-align:center;font:400 14.4px/1.5 system-ui,sans-serif;color:#8aa6d4;opacity:1;transition:opacity .22s ease;pointer-events:auto;cursor:pointer;user-select:none}@media (max-height:520px){#gdLoadTip{position:static!important;transform:none!important;margin-top:12px;width:auto!important;bottom:auto!important;left:auto!important}}</style>
 <style id="gd-mobile-layout">
 /* ---- mobile layout: safe areas, dynamic viewport, no pull-to-refresh ----
    Phones report their usable area with env(safe-area-inset-*), and the visible
@@ -1041,20 +1132,6 @@ ensureTimer();
       stopKeyEvent(event);
       return;
     }
-    if (window.__gdJukeboxOpen) {
-      var jukebox = document.getElementById('gdJukebox');
-      var inside = jukebox && event.target && jukebox.contains(event.target);
-      if (inside && typeof window.__gdJukeboxKey === 'function' && window.__gdJukeboxKey(event)) {
-        stopKeyEvent(event);
-      } else if (inside) {
-        /* Let the field or button keep its normal typing/activation default,
-           but keep the key away from the game input queue. */
-        event.stopImmediatePropagation();
-      } else {
-        stopKeyEvent(event);
-      }
-      return;
-    }
     if (menuOpen) {
       stopKeyEvent(event);
       if (event.repeat) return;
@@ -1084,19 +1161,7 @@ ensureTimer();
     if (event.code) activeKeys[event.code] = { key: event.key, code: event.code };
   }
   function keyup(event) {
-    if (blockedUntilUp[event.code]) {
-      stopKeyEvent(event);
-      delete blockedUntilUp[event.code];
-      return;
-    }
-    if (window.__gdJukeboxOpen) {
-      var jukebox = document.getElementById('gdJukebox');
-      var inside = jukebox && event.target && jukebox.contains(event.target);
-      if (inside) event.stopImmediatePropagation();
-      else stopKeyEvent(event);
-      return;
-    }
-    if (menuOpen) {
+    if (menuOpen || blockedUntilUp[event.code]) {
       stopKeyEvent(event);
       delete blockedUntilUp[event.code];
       return;
@@ -1212,228 +1277,6 @@ ensureTimer();
       alert('Could not clear downloaded songs.');
     } finally { setBusy(false); }
   }
-  function cachedSongPaths(id) {
-    var filename = String(id) + '.mp3';
-    var wanted = filename.toLowerCase();
-    var fs = window.Module && Module.FS;
-    var paths = [];
-    if (!fs || !fs.readdir || !fs.stat) return paths;
-    function add(path) {
-      if (paths.indexOf(path) >= 0) return;
-      try {
-        var stat = fs.lstat ? fs.lstat(path) : fs.stat(path);
-        if (fs.isFile(stat.mode)) paths.push(path);
-      } catch (error) {}
-    }
-    function scan(directory, depth) {
-      var names;
-      try { names = fs.readdir(directory); }
-      catch (error) { return; }
-      for (var i = 0; i < names.length; ++i) {
-        var name = names[i];
-        if (name === '.' || name === '..') continue;
-        var path = directory === '/' ? '/' + name : directory + '/' + name;
-        var stat;
-        try { stat = fs.lstat ? fs.lstat(path) : fs.stat(path); }
-        catch (error) { continue; }
-        if (fs.isDir(stat.mode)) {
-          if (depth < 3) scan(path, depth + 1);
-        } else if (String(name).toLowerCase() === wanted) {
-          add(path);
-        }
-      }
-    }
-    add('/AppData/' + filename);
-    scan('/AppData', 0);
-    scan('/Resources', 0);
-    return paths;
-  }
-  function cachedSongIds() {
-    var fs = window.Module && Module.FS;
-    var ids = Object.create(null);
-    if (!fs || !fs.readdir || !fs.stat) return [];
-    function scan(directory, depth) {
-      var names;
-      try { names = fs.readdir(directory); }
-      catch (error) { return; }
-      for (var i = 0; i < names.length; ++i) {
-        var name = names[i];
-        if (name === '.' || name === '..') continue;
-        var path = directory === '/' ? '/' + name : directory + '/' + name;
-        var stat;
-        try { stat = fs.lstat ? fs.lstat(path) : fs.stat(path); }
-        catch (error) { continue; }
-        if (fs.isDir(stat.mode)) {
-          if (depth < 3) scan(path, depth + 1);
-          continue;
-        }
-        var match = /^(\d{1,12})\.mp3$/i.exec(String(name));
-        if (match) ids[match[1]] = true;
-      }
-    }
-    scan('/AppData', 0);
-    scan('/Resources', 0);
-    return Object.keys(ids);
-  }
-  function setCachedSongRecords(id, bytes) {
-    var filename = String(id) + '.mp3';
-    return openDatabase('gdwasm_saves').then(function (db) {
-      return new Promise(function (resolve, reject) {
-        var tx;
-        try {
-          tx = db.transaction('files', 'readwrite');
-          var store = tx.objectStore('files');
-          var keysRequest = store.getAllKeys();
-          var changed = 0;
-          keysRequest.onsuccess = function () {
-            var keys = keysRequest.result || [];
-            for (var i = 0; i < keys.length; ++i) {
-              if (songRecordName(keys[i], 'gdwasm_saves') !== filename.toLowerCase()) continue;
-              store.put(bytes, keys[i]);
-              changed++;
-            }
-            if (!changed) store.put(bytes, 'AppData/' + filename);
-          };
-          keysRequest.onerror = function () {
-            reject(keysRequest.error || new Error('Could not update the downloaded song.'));
-          };
-          tx.oncomplete = resolve;
-          tx.onerror = tx.onabort = function () {
-            reject(tx.error || new Error('Could not update the downloaded song.'));
-          };
-        } catch (error) {
-          if (tx) try { tx.abort(); } catch (ignored) {}
-          reject(error);
-        }
-      }).then(function (value) {
-        db.close();
-        return value;
-      }, function (error) {
-        db.close();
-        throw error;
-      });
-    });
-  }
-  function deleteCachedSongRecords(id) {
-    var filename = String(id) + '.mp3';
-    return Promise.all(['gdwasm_saves', 'gdwasm_backup'].map(function (database) {
-      return openDatabase(database).then(function (db) {
-        return new Promise(function (resolve, reject) {
-          var tx;
-          try {
-            tx = db.transaction('files', 'readwrite');
-            var store = tx.objectStore('files');
-            var keysRequest = store.getAllKeys();
-            keysRequest.onsuccess = function () {
-              var keys = keysRequest.result || [];
-              for (var i = 0; i < keys.length; ++i) {
-                if (songRecordName(keys[i], database) === filename.toLowerCase())
-                  store.delete(keys[i]);
-              }
-            };
-            keysRequest.onerror = function () {
-              reject(keysRequest.error || new Error('Could not remove the downloaded song.'));
-            };
-            tx.oncomplete = resolve;
-            tx.onerror = tx.onabort = function () {
-              reject(tx.error || new Error('Could not remove the downloaded song.'));
-            };
-          } catch (error) {
-            if (tx) try { tx.abort(); } catch (ignored) {}
-            reject(error);
-          }
-        }).then(function (value) {
-          db.close();
-          return value;
-        }, function (error) {
-          db.close();
-          throw error;
-        });
-      });
-    })).catch(function () {});
-  }
-  function refreshDecodedSong(id, bytes) {
-    var audio = window.Module && Module.__gdAudio;
-    if (!audio || !audio.sounds || typeof audio.ensure !== 'function') return;
-    var context;
-    try { context = audio.ensure(); }
-    catch (error) { return; }
-    if (!context || typeof context.decodeAudioData !== 'function') return;
-    var filename = String(id) + '.mp3';
-    Object.keys(audio.sounds).forEach(function (key) {
-      var sound = audio.sounds[key];
-      if (!sound) return;
-      var path = String(sound.path || '').replace(/\\/g, '/');
-      var base = path.split('/').pop().toLowerCase();
-      var name = String(sound.name == null ? '' : sound.name).replace(/\\/g, '/');
-      var named = name.split('/').pop().toLowerCase();
-      if (base !== filename && named !== filename) return;
-      var copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      context.decodeAudioData(copy.buffer).then(function (buffer) {
-        sound.buf = buffer;
-        sound.len = Math.round(buffer.duration * 1000);
-        sound.state = 1;
-        delete sound.__env;
-      }, function () {});
-    });
-  }
-  window.__gdSetCachedSongBytes = function (id, bytes) {
-    var songId = String(id == null ? '' : id).trim();
-    if (!/^\d{1,12}$/.test(songId))
-      return Promise.reject(new Error('Enter a numeric song ID.'));
-    var data;
-    try { data = asBytes(bytes); }
-    catch (error) { return Promise.reject(error); }
-    var paths = cachedSongPaths(songId);
-    var fs = window.Module && Module.FS;
-    if (!paths.length || !fs || !fs.writeFile)
-      return Promise.resolve(0);
-    for (var i = 0; i < paths.length; ++i) {
-      try { fs.writeFile(paths[i], data); }
-      catch (error) {}
-    }
-    refreshDecodedSong(songId, data);
-    return setCachedSongRecords(songId, data).then(function () {
-      return paths.length;
-    }, function () {
-      return paths.length;
-    });
-  };
-  window.__gdDeleteCachedSong = function (id) {
-    var songId = String(id == null ? '' : id).trim();
-    if (!/^\d{1,12}$/.test(songId)) return Promise.resolve(0);
-    if (window.__gdInstallSongDeleteHook) window.__gdInstallSongDeleteHook();
-    var paths = cachedSongPaths(songId);
-    var fs = window.Module && Module.FS;
-    for (var i = 0; i < paths.length; ++i) {
-      try { fs.unlink(paths[i]); }
-      catch (error) {}
-    }
-    return deleteCachedSongRecords(songId).then(function () {
-      return paths.length;
-    });
-  };
-  window.__gdSetAllCachedSongBytes = function (bytes) {
-    var data;
-    try { data = asBytes(bytes); }
-    catch (error) { return Promise.reject(error); }
-    var ids = cachedSongIds();
-    return Promise.all(ids.map(function (id) {
-      return window.__gdSetCachedSongBytes(id, data);
-    })).then(function () {
-      return ids.length;
-    });
-  };
-  window.__gdDeleteAllCachedSongs = function () {
-    var ids = cachedSongIds();
-    return Promise.all(ids.map(function (id) {
-      return window.__gdDeleteCachedSong(id);
-    })).then(function () {
-      return ids.length;
-    });
-  };
-  window.__gdCachedSongIds = cachedSongIds;
   function currentResolution() {
     var params = new URLSearchParams(location.search);
     var resolution = params.get('res');
@@ -1800,7 +1643,7 @@ ensureTimer();
   }
   function buildMenu() {
     var style = document.createElement('style');
-    style.textContent = '#gdUtilityMenu{position:fixed;top:14px;right:14px;z-index:70;width:min(270px,calc(100vw - 28px));box-sizing:border-box;padding:14px;background:rgba(15,15,18,.97);border:1px solid #34343a;border-radius:8px;box-shadow:0 8px 28px #0009;color:#ddd;font:12px/1.45 monospace;opacity:0;pointer-events:none;transition:opacity .18s ease}#gdUtilityMenu.is-open{opacity:1;pointer-events:auto;transition-duration:.23s}#gdUtilityMenu[hidden]{display:none}#gdUtilityMenu,#gdUtilityMenu *{font-family:monospace!important}#gdUtilityMenu h2{margin:0 0 10px;color:#eee;font:12px monospace}#gdUtilityMenu .gdMenuButtons{display:grid;gap:6px}#gdUtilityMenu button{width:100%;padding:7px 9px;border:1px solid #38383e;border-radius:5px;background:#1b1b20;color:#ddd;text-align:left;font:12px monospace;cursor:pointer}#gdUtilityMenu button:hover:not(:disabled),#gdUtilityMenu button:focus-visible{background:#292930;border-color:#666;outline:none}#gdUtilityMenu button:disabled{opacity:.55;cursor:wait}#gdMenuHint{margin-top:9px;color:#85858c;font-size:10px}#gdMenuStatus{min-height:0;margin-top:0;color:#b9d8b9;font-size:11px}#gdMenuStatus:not(:empty){margin-top:8px}#gdMenuStatus.error{color:#ffaaaa}#gdMenuFile{display:none}';
+    style.textContent = '#gdUtilityMenu{position:fixed;top:clamp(6px,1.4vmin,14px);right:clamp(6px,1.4vmin,14px);z-index:70;width:min(22.5em,calc(100vw - 2em));max-height:calc(100vh - 2em);max-height:calc(100dvh - 2em);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:1.15em;background:rgba(15,15,18,.97);border:1px solid #34343a;border-radius:.67em;box-shadow:0 .67em 2.33em #0009;color:#ddd;font:clamp(7px,2.8vmin,12px)/1.45 monospace;opacity:0;pointer-events:none;transition:opacity .18s ease}#gdUtilityMenu.is-open{opacity:1;pointer-events:auto;transition-duration:.23s}#gdUtilityMenu[hidden]{display:none}#gdUtilityMenu,#gdUtilityMenu *{font-family:monospace!important}#gdUtilityMenu h2{margin:0 0 .83em;color:#eee;font:1em monospace}#gdUtilityMenu .gdMenuButtons{display:grid;gap:.5em}#gdUtilityMenu button{width:100%;padding:.58em .75em;border:1px solid #38383e;border-radius:.42em;background:#1b1b20;color:#ddd;text-align:left;font:inherit;cursor:pointer}#gdUtilityMenu button:hover:not(:disabled),#gdUtilityMenu button:focus-visible{background:#292930;border-color:#666;outline:none}#gdUtilityMenu button:disabled{opacity:.55;cursor:wait}#gdMenuHint{margin-top:.75em;color:#85858c;font-size:.83em}#gdMenuStatus{min-height:0;margin-top:0;color:#b9d8b9;font-size:.92em}#gdMenuStatus:not(:empty){margin-top:.67em}#gdMenuStatus.error{color:#ffaaaa}#gdMenuFile{display:none}';
     style.textContent += '#gdUtilityMenu button[aria-pressed="true"]{background:#292930;border-color:#777;color:#fff}';
     document.head.appendChild(style);
     menu = document.createElement('section');
@@ -1813,7 +1656,6 @@ ensureTimer();
     var activeResolution = currentResolution();
     var antialiasingEnabled = currentAntialiasing();
     menu.innerHTML = '<div class="gdMenuButtons">' +
-      '<button type="button" data-action="jukebox">Jukebox</button>' +
       '<button type="button" data-action="export">Export progress</button>' +
       '<button type="button" data-action="import">Import progress</button>' +
       '<button type="button" data-action="reset">Reset progress</button>' +
@@ -1844,11 +1686,7 @@ ensureTimer();
       var button = event.target.closest('button[data-action]');
       if (!button || busy) return;
       var action = button.getAttribute('data-action');
-      if (action === 'jukebox') {
-        setMenuOpen(false);
-        if (window.__gdJukebox) window.__gdJukebox.open();
-        else setStatus('Jukebox is unavailable.', true);
-      } else if (action === 'export') {
+      if (action === 'export') {
         setBusy(true);
         exportProgress().then(function () { setStatus('Exported.'); })
           .catch(function () { setStatus('Could not export progress.', true); })
@@ -3396,7 +3234,7 @@ say('[audio] invalid encoded song path: ' + url);
 return null;
 }
 path = path.replace(/\\/g, '/').split(/[?#]/)[0];
-var match = /(?:^|\/)([^/]+\.mp3)$/i.exec(path);
+var match = /(?:^|\/)([^/]+\.(?:mp3|ogg))$/i.exec(path);
 return match ? match[1] : null;
 }
 function normalizeFsPath(path) {
@@ -3477,7 +3315,13 @@ resolve();
 });
 }
 function readLocalSong(url) {
-var filename = audioFilename(url);
+var requestedFilename = audioFilename(url);
+var filename = requestedFilename;
+var oggName = null;
+if (/\.ogg$/i.test(filename || '')) {
+oggName = filename;
+filename = filename.replace(/\.ogg$/i, '.mp3');
+}
 var fs = Module.FS;
 if (!filename || !fs || !fs.analyzePath || !fs.readFile) return null;
 var cwd = typeof fs.cwd === 'function' ? fs.cwd() : '/';
@@ -3502,6 +3346,10 @@ throw e;
 for (var i = 0; i < roots.length; ++i) {
 var direct = readPath(normalizeFsPath(roots[i]) + '/' + filename);
 if (direct) return direct;
+if (oggName && oggName !== filename) {
+var directOgg = readPath(normalizeFsPath(roots[i]) + '/' + oggName);
+if (directOgg) return directOgg;
+}
 }
 var visited = Object.create(null);
 function scan(directory) {
@@ -3531,11 +3379,14 @@ if (fs.isDir(stat.mode)) {
 var found = scan(path);
 if (found) return found;
 } else if (songFilename(name)) {
-if (songFilename(name) === filename.toLowerCase()) {
+if (songFilename(name) === filename.toLowerCase() || (oggName && name.toLowerCase() === oggName.toLowerCase())) {
 var song = readPath(path, true);
 if (song) return song;
 }
 if (mp3Files) mp3Files.push(path);
+} else if (oggName && String(name).toLowerCase() === oggName.toLowerCase()) {
+var oggSong = readPath(path, true);
+if (oggSong) return oggSong;
 }
 }
 return null;
@@ -3556,6 +3407,12 @@ if (!fs || !fs.readdir || !fs.unlink) return 0;
 var paths = [], visited = Object.create(null);
 function scan(directory) {
 if (visited[directory]) return;
+/* Emscripten may expose proc/sys/dev pseudo-directories. They are not
+   persistent song storage and can reject stat/lstat with EPERM. Skip them
+   during deletion scans to avoid noisy false warnings. */
+if (directory === '/proc' || directory.indexOf('/proc/') === 0 ||
+    directory === '/sys' || directory.indexOf('/sys/') === 0 ||
+    directory === '/dev' || directory.indexOf('/dev/') === 0) return;
 visited[directory] = true;
 var entries;
 try {
@@ -3627,6 +3484,18 @@ if (song) return Promise.resolve(new Response(song.bytes, {
 status: 200,
 headers: { 'Content-Type': 'audio/mpeg' }
 }));
+/* Windows-style .ogg probes (for example C:\<id>.ogg) are a guest-runtime
+   filesystem check, not a real browser network request. When the song is not
+   cached locally, reject it here so Brave/Chromium does not emit a CORS error
+   for file:// or drive-letter fetches. The normal download path is untouched. */
+var su0 = String(url || '');
+var suDec = su0;
+try { suDec = decodeURIComponent(su0); } catch (_) {}
+var suAbs = (suDec || su0).replace(/\\+/g, '/').replace(/%5C/gi, '/');
+if ((/^file:/i.test(su0) || /^[A-Za-z]:[\\/]/.test(su0) || /^[A-Za-z]:[\\/]/.test(suDec)) &&
+    /\/[^/?#]*\.ogg(?:[?#]|$)/i.test(suAbs)) {
+return Promise.reject(new TypeError('Failed to fetch'));
+}
 }
 if (normalizedUrl !== input) return nativeFetch.call(this, normalizedUrl, init);
 return nativeFetch.apply(this, arguments);
@@ -3679,7 +3548,7 @@ function loadModule() {
 GDAssets.loadScript().then(function (code) {
 try {
 (function () {
-var wrapper = "(function () {\n  var orig = gd_js_audio;\n  var chMap = {};\n  var pendingGrpStop1 = null;\n\n  function backend() {\n    try { return window.Module && window.Module.__gdAudio; } catch (e) { return null; }\n  }\n  function cancelGrpStop1() {\n    if (pendingGrpStop1 !== null) {\n      clearTimeout(pendingGrpStop1);\n      pendingGrpStop1 = null;\n    }\n  }\n  function flushGrpStop1() {\n    var hadPending = pendingGrpStop1 !== null;\n    cancelGrpStop1();\n    if (hadPending) {\n      try { orig(23, 1, 0, 0, 0); } catch (e) {}\n    }\n  }\n\n  gd_js_audio = function (op, a, b, f, s) {\n    var now = performance.now();\n    if (op === 1) {\n      var sid = orig.apply(this, arguments);\n      var path = '';\n      try { path = s ? UTF8ToString(s) : ''; } catch (e) {}\n      if (/\\.(mp3|ogg|wav)$/i.test(path)) {\n        var tries = 0;\n        var poll = function () {\n          var au = backend();\n          var snd = au && au.sounds && au.sounds[sid];\n          if (!snd) return;\n          if (snd.buf) {\n            if ((snd.len || 0) >= 5000) buildEnvelope(snd);\n            return;\n          }\n          if (snd.state === 2 || ++tries > 50) return;\n          setTimeout(poll, 200);\n        };\n        setTimeout(poll, 200);\n      }\n      return sid;\n    }\n    if (op === 8) {\n      var ret = orig.apply(this, arguments);\n      chMap[ret] = { t: now, s: a };\n      return ret;\n    }\n    if (op === 9) {\n      flushGrpStop1();\n      var info = chMap[a];\n      delete chMap[a];\n      if (info) {\n        var dt = now - info.t;\n        if (dt < 200) {\n          var dur = orig(2, info.s, 0, 0, 0);\n          if (dur > 0 && dur < 2000) return 0;\n        }\n      }\n      return orig.apply(this, arguments);\n    }\n    if (op === 23 && a === 1) {\n      cancelGrpStop1();\n      pendingGrpStop1 = setTimeout(function () { flushGrpStop1(); }, 50);\n      return 0;\n    }\n    if ((op === 10 || op === 12 || op === 14 || op === 16 || op === 17 || op === 18 || op === 19) && pendingGrpStop1 !== null) {\n      var au = backend();\n      var ch = au && au.channels && au.channels[a];\n      if (ch && ch.group === 1) cancelGrpStop1();\n    }\n    var result = orig.apply(this, arguments);\n    for (var k in chMap) {\n      if (now - chMap[k].t > 1000) delete chMap[k];\n    }\n    return result;\n  };\n\n  var meter = {\n    M: 0,\n    hint: 357771024,\n    heap: null,\n    f32: null,\n    u32: null,\n    lastScan: 0\n  };\n  window.__gdAudioMeter = meter;\n\n  function views() {\n    var h = window.Module && window.Module.HEAPU8;\n    if (!h) return null;\n    if (h !== meter.heap) {\n      meter.heap = h;\n      meter.f32 = new Float32Array(h.buffer);\n      meter.u32 = new Uint32Array(h.buffer);\n    }\n    return h;\n  }\n  function validEngine(M) {\n    var h = views();\n    if (!h || M < 0x10000000 || M + 64 > h.length) return false;\n    var F = meter.f32, U = meter.u32, i = M >>> 2;\n    var mv = F[i], sv = F[i + 1], fade = F[i + 2];\n    if (!(mv >= 0 && mv <= 2) || !(sv >= 0 && sv <= 2) || !(fade >= -4 && fade <= 4)) return false;\n    var a = U[i + 10], b = U[i + 12];\n    if (a < 0x10000000 || a + 64 > h.length) return false;\n    if (b < 0x10000000 || b + 4 > h.length || U[b >>> 2] !== 0x464D4F44) return false;\n    var p1 = F[i + 4], p2 = F[i + 5], p3 = F[i + 6], c = U[i + 7];\n    return p1 > -1 && p1 < 8 && p2 > -1 && p2 < 8 && p3 > -1 && p3 < 8 && c < 100000 && h[M + 32] <= 1;\n  }\n  function scanEngine(start, end) {\n    var h = views();\n    if (!h) return 0;\n    var F = meter.f32, U = meter.u32;\n    if (end > h.length - 64) end = h.length - 64;\n    for (var M = start; M < end; M += 4) {\n      var i = M >>> 2;\n      var mv = F[i], sv = F[i + 1], fade = F[i + 2];\n      if (!(mv >= 0 && mv <= 2) || !(sv >= 0 && sv <= 2) || !(fade >= -4 && fade <= 4)) continue;\n      var b = U[i + 12];\n      if (b < 0x10000000 || b + 4 > h.length || U[b >>> 2] !== 0x464D4F44) continue;\n      if (validEngine(M)) return M;\n    }\n    return 0;\n  }\n  function findEngine() {\n    if (validEngine(meter.M)) return true;\n    if (validEngine(meter.hint)) { meter.M = meter.hint; return true; }\n    var now = performance.now();\n    if (now - meter.lastScan < 3000) return false;\n    meter.lastScan = now;\n    var M = scanEngine(0x15000000, 0x16000000);\n    if (!M) M = scanEngine(0x14000000, 0x18000000);\n    if (!M) M = scanEngine(0x10000000, 0x40000000);\n    if (M) { meter.M = M; return true; }\n    return false;\n  }\n  function buildEnvelope(s) {\n    var b = s && s.buf;\n    if (!b || s.__env) return;\n    var step = 20;\n    var win = Math.max(1, Math.round(b.sampleRate * step / 1000));\n    var n = Math.ceil(b.length / win);\n    var env = new Float32Array(n);\n    var chans = [];\n    var c, i, j;\n    for (c = 0; c < b.numberOfChannels; c++) chans.push(b.getChannelData(c));\n    for (i = 0; i < n; i++) {\n      var st = i * win, en = Math.min(b.length, st + win), sum = 0;\n      for (c = 0; c < chans.length; c++) {\n        var d = chans[c], pk = 0;\n        for (j = st; j < en; j += 4) {\n          var v = d[j];\n          if (v < 0) v = -v;\n          if (v > pk) pk = v;\n        }\n        sum += pk;\n      }\n      env[i] = chans.length ? sum / chans.length : 0;\n    }\n    s.__env = env;\n    s.__envStep = step;\n    s.__envN = n;\n  }\n  function musicPeak() {\n    var a = backend();\n    if (!a) return 0;\n    var best = 0;\n    var chs = a.channels;\n    for (var id in chs) {\n      var ch = chs[id];\n      if (!ch || ch.group !== 1 || ch.ended || ch.paused || ch.pausedByGroup || !ch.src) continue;\n      var s = a.sounds[ch.sound];\n      if (!s) continue;\n      if (s.buf && !s.__env) buildEnvelope(s);\n      if (!s.__env || !s.__envN) continue;\n      var idx = Math.floor(a.chPos(ch) / s.__envStep) % s.__envN;\n      if (idx < 0) idx += s.__envN;\n      var pk = s.__env[idx];\n      if (pk > best) best = pk;\n    }\n    return best;\n  }\n  function meterTick() {\n    try {\n      if (window.Module && Module.HEAPU8 && Module.__gdAudio && findEngine()) {\n        var h = views(), F = meter.f32, U = meter.u32, M = meter.M, i = M >>> 2;\n        var peak = musicPeak();\n        if (peak > 1) peak = 1;\n        var mv = F[i];\n        if (mv > 0) peak /= mv;\n        var p = peak + 0.1;\n        var p2 = F[i + 5], p3 = F[i + 6], counter = U[i + 7];\n        if (counter < 3 || p < p2 * 1.1 || (p < p3 * 0.95 && p > p3 * 0.2)) {\n          p = p2 * 0.93;\n        } else {\n          F[i + 6] = p;\n          p *= 1.1;\n          counter = 0;\n        }\n        F[i + 4] = p;\n        if (p <= 0.1) F[i + 6] = 0;\n        F[i + 5] = p;\n        U[i + 7] = counter + 1;\n        h[M + 32] = 0;\n      }\n    } catch (e) {}\n    requestAnimationFrame(meterTick);\n  }\n  requestAnimationFrame(meterTick);\n})();";
+var wrapper = '(function(){var orig=gd_js_audio;var chMap={};var pendingGrpStop1=null;function cancelGrpStop1(){if(pendingGrpStop1!==null){clearTimeout(pendingGrpStop1);pendingGrpStop1=null;}}function flushGrpStop1(){var hadPending = pendingGrpStop1 !== null;cancelGrpStop1();if(hadPending){try{orig(23,1,0,0,0);}catch(e){}}}gd_js_audio=function(op,a,b,f,s){var now=performance.now();if(op===8){var ret=orig.apply(this,arguments);chMap[ret]={t:now,s:a};return ret;}if(op===9){flushGrpStop1();var info=chMap[a];delete chMap[a];if(info){var dt=now-info.t;if(dt<200){var dur=orig(2,info.s,0,0,0);if(dur>0&&dur<2000){return 0;}}}var ret=orig.apply(this,arguments);return ret;}if(op===23 && a===1){cancelGrpStop1();pendingGrpStop1=setTimeout(function(){flushGrpStop1();},50);return 0;}if((op===10||op===12||op===14||op===16||op===17||op===18||op===19)&&pendingGrpStop1!==null){try{var au=window.Module&&window.Module.__gdAudio;var ch=au&&au.channels;if(ch&&ch[a]&&ch[a].group===1)cancelGrpStop1();}catch(e){}}var ret=orig.apply(this,arguments);for(var k in chMap){if(now-chMap[k].t>1000)delete chMap[k];}return ret;};})();';
 var patterns = [
 'function gd_js_audio(',
 'var gd_js_audio=function(',
@@ -4002,7 +3871,6 @@ gdStart();
     lastFrame = 0;
     if (frameSamples) frameSamples.length = 0;
   }
-  window.__gdReleaseGameKeys = releaseAll;
   var autoPauseSent = false;
   function maybeAutoPause() {
     if (autoPauseSent || !ready() || !document.body.classList.contains('playing') || window.gdInLevel !== true) return;
@@ -4093,7 +3961,7 @@ tip.style.cursor='pointer';
 tip.style.userSelect='none';
 load.appendChild(tip);
 var tips=[
-{text:'Press Tab for tools, including the Jukebox for custom level songs.',weight:2},
+{text:'Press Tab to open the tools menu (export, import, clear cache).',weight:2},
 {text:'Lagging? Add ?res=low at the end of the URL.'},
 {text:'The downloaded version works offline after the first load.'},
 {text:"The game saves your progress automatically, so you don't have to."},
@@ -4104,14 +3972,23 @@ var tips=[
 {text:'Use Import in the Tab menu to move your progress to another browser or device.'},
 {text:'The first load is the slowest. After that, the game files are cached.'},
 {text:'Online levels failing? Wait a moment and try again.'},
-{text:'Press Save progress in the Tab menu to force a save.'},
 {text:'Feedback and bug reports are welcome on GitHub (Issues tab):',link:'https://github.com/Ale7208/Geometry-Dash-webport',weight:2},
 {text:'Pro tip: Avoid the pointy triangles.'},
+{text:"Tip: If you think you're jumping too early, you're probably jumping too early."},
+{text:"Tip: Don't go to Bloodbath after beating Stereo Madness."},
+{text:'fire in the hole'},
+{text:'This loading bar is a lie'},
 {text:'Remember: The 99% fail is part of the experience.'},
 {text:'Your spacebar is crying for help.'},
 {text:"Practice mode is not cheating, it's therapy."},
 {text:'Tip: Blame the hitbox, never yourself.'},
 {text:'Counting your attempts... Error: Number too big.'},
+{text:'One more attempt means one more attempt. Probably.'},
+{text:"The level doesn't know you said this was your last attempt."},
+{text:'Coins are optional. Curiosity is not.'},
+{text:'A checkpoint is a tiny victory. Enjoy it.'},
+{text:"Don't rush the jump. The spikes aren't going anywhere."},
+{text:"The soundtrack is part of the challenge. You're welcome."},
 {text:'Pro tip: Blink after you beat the level.'},
 {text:'Tip: If the screen turns upside down, just flip your monitor.'},
 {text:'Have you tried turning your skill off and on again?'},
@@ -4131,7 +4008,66 @@ var tips=[
 {text:'Questions? Ask in the Q&A section of GitHub Discussions ',link:'https://github.com/Ale7208/Geometry-Dash-webport/discussions/categories/q-a',linkText:'https://github.com/Ale7208/Geometry-Dash-webport/discussions/categories/q-a',inlineLink:true},
 {text:'The official address is gd-webport.pages.dev. Any similar one is a copy made by someone else.'},
 {text:'Port by Bog. Modded by Ale7208.'},
-{text:'You can see my GitHub repositories at ',link:'https://github.com/Ale7208/',linkText:'https://github.com/Ale7208/',after:' I have very few repositories for now, but I may make more webports in the future.',inlineLink:true}
+{text:'You can see my GitHub repositories at ',link:'https://github.com/Ale7208/',linkText:'https://github.com/Ale7208/',after:' I have very few repositories for now, but I may make more webports in the future.',inlineLink:true},
+{text:'Skill issue detected. Restarting...'},
+{text:'Your next attempt will definitely be the one.'},
+{text:'The spike was innocent. Probably.'},
+{text:'Warning: Excessive confidence detected.'},
+{text:"You didn't fail. You discovered a new way to lose."},
+{text:'99% is just 100% with bad timing.'},
+{text:'Remember to collect the secret coins.'},
+{text:'The cube is not responsible for your decisions.'},
+{text:'Ship control: easier said than done.'},
+{text:'Practice mode: Your best friend and worst enemy.'},
+{text:'The wave demands precision.'},
+{text:'Dash or be dashed.'},
+{text:'Pro tip: Spikes are not collectible.'},
+{text:"Try not to hit anything. That's the objective."},
+{text:"Holding the jump button won't solve everything."},
+{text:'The pause button is not a checkpoint.'},
+{text:'Press Ctrl+W for a surprise!'},
+{text:'You can help this port reach more people by starring the project repository: ',link:'https://github.com/Ale7208/Geometry-Dash-Webport',linkText:'github.com/Ale7208/Geometry-Dash-Webport',inlineLink:true,weight:2},
+{text:"You had one job: Don't hit the spike."},
+{text:"Your death has been recorded. Thank you for your contribution."},
+{text:'The floor is lava. Literally.'},
+{text:"That wasn't lag. That was a skill issue."},
+{text:'Achievement unlocked: Died in a new way.'},
+{text:'Your best attempt is still waiting for you.'},
+{text:'Stereo Madness was just the tutorial.'},
+{text:'Clubstep wants to know your location.'},
+{text:'Deadlocked is not responsible for your sanity.'},
+{text:"Don't underestimate the triple spike."},
+{text:'Every demon has its day.'},
+{text:'The green orb is your friend. Usually.'},
+{text:'Pro tip: Gravity is not optional.'},
+{text:'Have you considered not dying?'},
+{text:'Remember: You can jump, but you cannot fly.'},
+{text:'If in doubt, blame the hitboxes.'},
+{text:'The next attempt has a 100% chance of happening.'},
+{text:'Found a bug? Report it on GitHub.'},
+{text:'Enjoying the Webport? Leave a star on GitHub!'},
+{text:'Keep your browser updated for the best experience.'},
+{text:'Hold down to keep jumping'},
+{text:'Listen to the music to help time your jumps'},
+{text:'Use practice mode to learn the layout of a level'},
+{text:"Spikes are not your friends, don't forget to jump"},
+{text:'Pro tip: Jump'},
+{text:"Pro tip: Don't crash"},
+{text:'Build your own levels using the level editor'},
+{text:"Customize your character's icon and color!"},
+{text:'Unlock new icons and colors by completing achievements!'},
+{text:'Go online to play other players levels!'},
+{text:'You can download all songs from the level select page!'},
+{text:'A wild RubRub appeared!'},
+{text:'RubRub was here'},
+{text:'Fake spikes are fake'},
+{text:"It's all in the timing"},
+{text:'Does anyone even read this?'},
+{text:"Why don't you go outside?"},
+{text:'Only one button required to crash'},
+{text:'Play, Crash, Rage, Quit, Repeat'},
+{text:'What if the spikes are the good guys?'},
+{text:'Press Save progress in the Tab menu to force a save.'}
 ];
 var previousTip=-1;
 var tipHovered=false;
@@ -4293,8 +4229,6 @@ var notice=document.getElementById('errOverlay');
 if(notice&&notice.contains(e.target))return;
 var menu=document.getElementById('gdUtilityMenu');
 if(menu&&menu.contains(e.target))return;
-var jukebox=document.getElementById('gdJukebox');
-if(jukebox&&!jukebox.hidden&&jukebox.contains(e.target))return;
 document.removeEventListener('pointerdown',firstPointerDown,true);
 var audio=window.Module&&window.Module.gdAudioContext;
 if(audio&&audio.state==='suspended')audio.resume();
@@ -4502,6 +4436,10 @@ document.addEventListener('pointerdown',firstPointerDown,true);
   });
   document.addEventListener('pointerdown', function () { if (isFullscreen()) sync(); }, true);
 })();</script>
+<style id="gd-mobile-tab">
+#gdTabBtn{position:fixed;left:calc(10px + var(--gd-l));top:calc(10px + var(--gd-t));z-index:30;width:42px;height:42px;border-radius:50%;border:1px solid #555;background:rgba(10,10,10,.55);color:#eee;font:14px/1 monospace;display:none;padding:0;touch-action:manipulation;}
+@media (pointer:coarse){#gdTabBtn.on{display:block;}}
+</style>
 <style id="gd-mobile-pause">
 #gdPauseBtn{position:fixed;right:calc(10px + var(--gd-r));top:calc(10px + var(--gd-t));z-index:30;width:42px;height:42px;border-radius:50%;border:1px solid #555;background:rgba(10,10,10,.55);color:#eee;font:13px/1 monospace;display:none;padding:0;touch-action:manipulation;}
 @media (pointer:coarse){#gdPauseBtn.on{display:block;}}
@@ -4539,10 +4477,24 @@ document.addEventListener('pointerdown',firstPointerDown,true);
 })();</script>
 <script>(function () {
   'use strict';
-  /* This copy is served from Malt. The original pages.dev build registers its
-     own shell worker at the origin root; on Malt that scope belongs to the
-     launcher worker, so the game shell cache is intentionally left out. The
-     loader still keeps every game chunk in Cache Storage. */
+  /* The loader already keeps every game chunk in Cache Storage, but the page
+     itself was only reachable online. Registering a shell worker makes the
+     cached game usable with no connection (sw.js). A downloaded copy opened
+     from disk cannot use service workers, which is why this is guarded by
+     protocol. ?sw=0 opts out. */
+  if (!('serviceWorker' in navigator)) return;
+  if (new URLSearchParams(location.search).get('sw') === '0') return;
+  if (!(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) return;
+  try {
+    /* Absolute: <base href> points at the asset CDN, so even a leading-slash
+       path would resolve to cdn.jsdelivr.net and be rejected as cross-origin. */
+    navigator.serviceWorker.register(location.origin + '/sw.js', {
+      scope: location.origin + '/',
+      updateViaCache: 'none'
+    }).catch(function (error) {
+      console.error('Service worker registration failed:', error);
+    });
+  } catch (e) {}
   /* Cache Storage is evictable under disk pressure unless the origin asks for
      persistent storage. Ask once per browser, after the first load so it never
      competes with the boot. */
@@ -4554,6 +4506,80 @@ document.addEventListener('pointerdown',firstPointerDown,true);
       navigator.storage.persist().catch(function () {});
     } catch (e) {}
   });
+})();</script><script>(function () {
+  'use strict';
+  var isMobile = navigator.userAgentData
+    ? navigator.userAgentData.mobile
+    : /Android|iPhone|iPad|iPod|Mobile|IEMobile|Windows Phone/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!isMobile || !window.matchMedia('(pointer: coarse)').matches) return;
+  var b = document.createElement('button');
+  b.id = 'gdTabBtn';
+  b.type = 'button';
+  b.textContent = 'Tab';
+  b.setAttribute('aria-label', 'Press Tab');
+  b.title = 'Tab';
+  document.body.appendChild(b);
+  b.classList.add('on');
+  b.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    window.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true
+    }));
+    window.dispatchEvent(new KeyboardEvent('keyup', {
+      key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true
+    }));
+    b.blur();
+  });
 })();</script>
-</script>
-<script>document.write('<script src="' + location.origin + '/gd/jukebox.js?v=2"><\/script>');</script></body></html>
+<script id="gd-landscape-fullscreen">(function () {
+  'use strict';
+  var mobile = navigator.userAgentData
+    ? navigator.userAgentData.mobile
+    : /Android|iPhone|iPad|iPod|Mobile|IEMobile|Windows Phone/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!mobile || !window.matchMedia('(pointer: coarse)').matches) return;
+
+  var pending = false;
+  var wasLandscape = isLandscape();
+
+  function isLandscape() {
+    if (screen.orientation && typeof screen.orientation.type === 'string') {
+      return screen.orientation.type.indexOf('landscape') === 0;
+    }
+    return window.matchMedia('(orientation: landscape)').matches;
+  }
+
+  function syncOrientation() {
+    var landscape = isLandscape();
+    if (landscape && !wasLandscape && !isFullscreen()) pending = true;
+    wasLandscape = landscape;
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement ||
+      document.mozFullScreenElement || document.msFullscreenElement);
+  }
+
+  if (wasLandscape && !isFullscreen()) pending = true;
+  window.addEventListener('orientationchange', syncOrientation, { passive: true });
+  window.addEventListener('resize', syncOrientation, { passive: true });
+
+  document.addEventListener('pointerdown', function () {
+    if (!pending || !isLandscape() || isFullscreen()) return;
+    var root = document.documentElement;
+    var request = root.requestFullscreen || root.webkitRequestFullscreen ||
+      root.mozRequestFullScreen || root.msRequestFullscreen;
+    if (!request) return;
+    try {
+      var result = request.call(root);
+      if (result && typeof result.then === 'function') {
+        result.then(function () { pending = false; }).catch(function () {});
+      } else {
+        pending = false;
+      }
+    } catch (e) {}
+  }, true);
+})();</script>
+</body></html>
