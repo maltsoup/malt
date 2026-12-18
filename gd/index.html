@@ -2105,6 +2105,119 @@ ensureTimer();
       }
     } catch (e) { /* ignore cleanup errors */ }
   }
+  var GD_WASM_PATCH = (function () {
+    function ascii(s) {
+      var out = [];
+      for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i));
+      return out;
+    }
+    return {
+      size: 123481510,
+      insertAt: 0x75c2d0f,
+      insert: [0, 0, 0].concat(ascii('Made by malt'), [0]),
+      patches: [
+        { offset: 0x341f1f8, expect: [0x80, 0x80, 0x80, 0xa4, 0x01], repl: [0xc0, 0xf7, 0x8b, 0xa5, 0x01] },
+        { offset: 0x7393126, expect: [0xe5, 0xf7, 0x8b, 0x01], repl: [0xf5, 0xf7, 0x8b, 0x01] },
+        { offset: 0x7393137, expect: ascii('By Ale7208'), repl: ascii('Malt').concat([0, 0, 0, 0, 0, 0]) },
+        { offset: 0x75bd658, expect: [0xb4, 0xad, 0x01], repl: [0xc4, 0xad, 0x01] }
+      ]
+    };
+  })();
+  function patchGdWasmStream(source) {
+    var P = GD_WASM_PATCH;
+    var maxLen = 0;
+    for (var i = 0; i < P.patches.length; i++) maxLen = Math.max(maxLen, P.patches[i].expect.length);
+    var keep = maxLen - 1;
+    var insertBytes = new Uint8Array(P.insert);
+    var reader = source.getReader();
+    var controllerRef = null;
+    var buf = new Uint8Array(0);
+    var base = 0, total = 0, done = false, inserted = false;
+    var applied = new Array(P.patches.length);
+    function fail(msg) { throw new Error('WASM rebrand patch: ' + msg); }
+    function emitPatched(a, b) {
+      var hits = [];
+      for (var i = 0; i < P.patches.length; i++) {
+        var p = P.patches[i], ps = p.offset, pe = ps + p.expect.length;
+        if (!applied[i] && ps >= a && ps < b) {
+          var loc = ps - base;
+          if (loc < 0 || loc + p.expect.length > buf.length) fail('patch outside buffer');
+          for (var j = 0; j < p.expect.length; j++) {
+            if (buf[loc + j] !== p.expect[j]) fail('asset mismatch at 0x' + ps.toString(16));
+          }
+          applied[i] = true;
+          hits.push(p);
+        } else if (!applied[i] && ps < b && pe > a) {
+          fail('split patch at 0x' + ps.toString(16));
+        }
+      }
+      if (!hits.length) {
+        controllerRef.enqueue(buf.subarray(a - base, b - base));
+        return;
+      }
+      var out = buf.slice(a - base, b - base);
+      for (var k = 0; k < hits.length; k++) out.set(hits[k].repl, hits[k].offset - a);
+      controllerRef.enqueue(out);
+    }
+    function emit(a, b) {
+      if (a >= b) return;
+      if (!inserted && P.insertAt < a) fail('missed insertion point');
+      if (!inserted && P.insertAt <= b) {
+        if (a < P.insertAt) emitPatched(a, P.insertAt);
+        controllerRef.enqueue(insertBytes);
+        inserted = true;
+        if (P.insertAt < b) emitPatched(P.insertAt, b);
+        return;
+      }
+      emitPatched(a, b);
+    }
+    return new ReadableStream({
+      async pull(controller) {
+        controllerRef = controller;
+        if (done) return;
+        try {
+          for (;;) {
+            var next = await reader.read();
+            if (next.done) {
+              done = true;
+              if (total !== P.size) fail('unexpected input size ' + total);
+              emit(base, total);
+              if (!inserted) fail('missing insertion point');
+              for (var i = 0; i < applied.length; i++) if (!applied[i]) fail('missing patch ' + i);
+              controller.close();
+              return;
+            }
+            var value = next.value;
+            total += value.length;
+            var chunk;
+            if (buf.length) {
+              chunk = new Uint8Array(buf.length + value.length);
+              chunk.set(buf, 0);
+              chunk.set(value, buf.length);
+            } else chunk = value;
+            buf = chunk;
+            var canEmit = total - keep;
+            for (var pi = 0; pi < P.patches.length; pi++) {
+              var pp = P.patches[pi];
+              if (pp.offset < canEmit && canEmit < pp.offset + pp.expect.length) canEmit = pp.offset;
+            }
+            if (canEmit > base) {
+              emit(base, canEmit);
+              var drop = canEmit - base;
+              buf = drop < buf.length ? buf.slice(drop) : new Uint8Array(0);
+              base = canEmit;
+              return;
+            }
+          }
+        } catch (e) {
+          done = true;
+          try { await reader.cancel(e); } catch (_) {}
+          controller.error(e);
+        }
+      },
+      cancel: function (reason) { try { return reader.cancel(reason); } catch (_) {} }
+    });
+  }
   function loadWasmModule(m) {
     if (!wasmModulePromise) wasmModulePromise = retry(async function (attempt) {
       await acquire();
@@ -2118,11 +2231,11 @@ ensureTimer();
           if (!r.ok) throw new Error('Game WASM HTTP ' + r.status);
         } else r = await compressedResponse(m.wasm, undefined, attempt);
         var loaded = 0;
-        var stream = watchdogStream(r.body, stallMs, function (n) {
+        var stream = patchGdWasmStream(watchdogStream(r.body, stallMs, function (n) {
           loaded += n; report('wasm', loaded, m.wasm.size);
           window.gdLoadDownloadProgress('wasm', n, m.wasm.size);
           if (loaded >= m.wasm.size) { finish(); }
-        });
+        }));
         window.gdLoadCompileStart();
         var module = await WebAssembly.compileStreaming(new Response(stream, {
           headers: {'Content-Type': 'application/wasm'}
