@@ -1133,19 +1133,30 @@ ensureTimer();
       return;
     }
     if (menuOpen) {
+      var activeEl = document.activeElement;
+      if (activeEl && activeEl.id === 'gdMenuFps' &&
+          (event.code === 'ArrowDown' || event.code === 'ArrowUp' ||
+           event.code === 'Enter' || event.code === 'Space')) {
+        return;
+      }
       stopKeyEvent(event);
       if (event.repeat) return;
       if (event.code === 'Tab' || event.code === 'Escape') {
         blockedUntilUp[event.code] = true;
         setMenuOpen(false);
       } else if (event.code === 'ArrowDown' || event.code === 'ArrowRight') {
-        var buttons = menu.querySelectorAll('button:not(:disabled)');
-        var current = Array.prototype.indexOf.call(buttons, document.activeElement);
-        focusMenuButton(current + 1);
+        var controls = menu.querySelectorAll('button:not(:disabled),select:not(:disabled)');
+        if (controls.length) {
+          var current = Array.prototype.indexOf.call(controls, document.activeElement);
+          controls[(current + 1 + controls.length) % controls.length].focus();
+        }
       } else if (event.code === 'ArrowUp' || event.code === 'ArrowLeft') {
-        var previousButtons = menu.querySelectorAll('button:not(:disabled)');
-        var previous = Array.prototype.indexOf.call(previousButtons, document.activeElement);
-        focusMenuButton(previous < 0 ? previousButtons.length - 1 : previous - 1);
+        var backControls = menu.querySelectorAll('button:not(:disabled),select:not(:disabled)');
+        if (backControls.length) {
+          var previous = Array.prototype.indexOf.call(backControls, document.activeElement);
+          backControls[previous < 0 ? backControls.length - 1 :
+            (previous - 1 + backControls.length) % backControls.length].focus();
+        }
       } else if ((event.code === 'Enter' || event.code === 'Space') &&
                  menu.contains(document.activeElement)) {
         document.activeElement.click();
@@ -1288,6 +1299,38 @@ ensureTimer();
   function currentAntialiasing() {
     return new URLSearchParams(location.search).get('aa') === '1';
   }
+  function normalizeFps(value) {
+    if (value === null || value === undefined) return null;
+    value = String(value).toLowerCase();
+    if (value === 'unlimited' || value === 'uncapped' || value === 'inf' || value === '0')
+      return 'unlimited';
+    var n = parseInt(value, 10);
+    if (n >= 15 && n <= 1000) return String(n);
+    return null;
+  }
+  function currentFps() {
+    var params = new URLSearchParams(location.search);
+    var value = normalizeFps(params.get('fps'));
+    if (value) return value;
+    try { value = normalizeFps(localStorage.getItem('gdFps')); } catch (e) {}
+    if (value) return value;
+    return '240';
+  }
+  window.__gdStoreFps = function (mode) {
+    mode = normalizeFps(mode) || '240';
+    window.__gdFpsMode = mode;
+    try { localStorage.setItem('gdFps', mode); } catch (e) {}
+    try {
+      var url = new URL(location.href);
+      if (url.searchParams.has('fps')) {
+        url.searchParams.set('fps', mode);
+        history.replaceState(history.state, '', url.href);
+      }
+    } catch (e) {}
+    return mode;
+  };
+  window.__gdSetFps = window.__gdStoreFps;
+  window.__gdFpsMode = currentFps();
   async function reloadWithParameter(name, value, setting) {
     setBusy(true);
     try {
@@ -1645,6 +1688,7 @@ ensureTimer();
     var style = document.createElement('style');
     style.textContent = '#gdUtilityMenu{position:fixed;top:clamp(6px,1.4vmin,14px);right:clamp(6px,1.4vmin,14px);z-index:70;width:min(22.5em,calc(100vw - 2em));max-height:calc(100vh - 2em);max-height:calc(100dvh - 2em);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:1.15em;background:rgba(15,15,18,.97);border:1px solid #34343a;border-radius:.67em;box-shadow:0 .67em 2.33em #0009;color:#ddd;font:clamp(7px,2.8vmin,12px)/1.45 monospace;opacity:0;pointer-events:none;transition:opacity .18s ease}#gdUtilityMenu.is-open{opacity:1;pointer-events:auto;transition-duration:.23s}#gdUtilityMenu[hidden]{display:none}#gdUtilityMenu,#gdUtilityMenu *{font-family:monospace!important}#gdUtilityMenu h2{margin:0 0 .83em;color:#eee;font:1em monospace}#gdUtilityMenu .gdMenuButtons{display:grid;gap:.5em}#gdUtilityMenu button{width:100%;padding:.58em .75em;border:1px solid #38383e;border-radius:.42em;background:#1b1b20;color:#ddd;text-align:left;font:inherit;cursor:pointer}#gdUtilityMenu button:hover:not(:disabled),#gdUtilityMenu button:focus-visible{background:#292930;border-color:#666;outline:none}#gdUtilityMenu button:disabled{opacity:.55;cursor:wait}#gdMenuHint{margin-top:.75em;color:#85858c;font-size:.83em}#gdMenuStatus{min-height:0;margin-top:0;color:#b9d8b9;font-size:.92em}#gdMenuStatus:not(:empty){margin-top:.67em}#gdMenuStatus.error{color:#ffaaaa}#gdMenuFile{display:none}';
     style.textContent += '#gdUtilityMenu button[aria-pressed="true"]{background:#292930;border-color:#777;color:#fff}';
+    style.textContent += '#gdUtilityMenu .gdMenuRow{display:flex;align-items:center;justify-content:space-between;gap:.75em;margin:0 0 .6em;padding:.45em .6em;border:1px solid #38383e;border-radius:.42em;background:#16161a}#gdUtilityMenu .gdMenuRow label{color:#bbb}#gdUtilityMenu select{background:#1b1b20;color:#ddd;border:1px solid #45454c;border-radius:.35em;padding:.32em .45em;font:inherit;cursor:pointer}#gdUtilityMenu select:focus-visible{outline:none;border-color:#777}';
     document.head.appendChild(style);
     menu = document.createElement('section');
     menu.id = 'gdUtilityMenu';
@@ -1655,7 +1699,25 @@ ensureTimer();
     menu.setAttribute('aria-busy', 'false');
     var activeResolution = currentResolution();
     var antialiasingEnabled = currentAntialiasing();
-    menu.innerHTML = '<div class="gdMenuButtons">' +
+    var activeFps = currentFps();
+    var fpsOptions = [['30', '30 fps'], ['60', '60 fps'], ['90', '90 fps'], ['120', '120 fps'],
+      ['144', '144 fps'], ['165', '165 fps'], ['240', '240 fps'], ['480', '480 fps'],
+      ['unlimited', 'Unlimited']];
+    var fpsKnown = false;
+    var fpsSelectHtml = '<select id="gdMenuFps" aria-label="Frame rate" title="Unlimited runs as fast as the device allows and uses more CPU.">';
+    for (var fi = 0; fi < fpsOptions.length; ++fi) {
+      if (fpsOptions[fi][0] === activeFps) fpsKnown = true;
+      fpsSelectHtml += '<option value="' + fpsOptions[fi][0] + '"' +
+        (fpsOptions[fi][0] === activeFps ? ' selected' : '') + '>' + fpsOptions[fi][1] + '</option>';
+    }
+    if (!fpsKnown) {
+      fpsSelectHtml += '<option value="' + activeFps + '" selected>' +
+        (activeFps === 'unlimited' ? 'Unlimited' : activeFps + ' fps') + '</option>';
+    }
+    fpsSelectHtml += '</select>';
+    menu.innerHTML = '<div class="gdMenuRow"><label for="gdMenuFps">Frame rate</label>' +
+      fpsSelectHtml + '</div>' +
+      '<div class="gdMenuButtons">' +
       '<button type="button" data-action="export">Export progress</button>' +
       '<button type="button" data-action="import">Import progress</button>' +
       '<button type="button" data-action="reset">Reset progress</button>' +
@@ -1713,6 +1775,13 @@ ensureTimer();
             'Your progress will be saved first. Continue?'))
           changeResolution(resolution);
       }
+    });
+    var fpsSelectEl = document.getElementById('gdMenuFps');
+    if (fpsSelectEl) fpsSelectEl.addEventListener('change', function (event) {
+      var value = window.__gdSetFps ? window.__gdSetFps(event.target.value)
+        : window.__gdStoreFps(event.target.value);
+      setStatus('Frame rate: ' + (value === 'unlimited' ? 'Unlimited' : value + ' fps') + '.');
+      event.target.blur();
     });
     document.getElementById('gdMenuFile').addEventListener('change', function (event) {
       var file = event.target.files && event.target.files[0];
@@ -3593,6 +3662,43 @@ console.warn('[audio-fix] gd_js_audio not found or ambiguous; skipping patch');
 })();
 } catch (e) {
 console.warn('[audio-fix] patch error:', e);
+}
+try {
+(function () {
+var marker = '__asyncjs__gd_js_yield_frame.sig = "vd";';
+var at = code.indexOf(marker);
+if (at >= 0) {
+var patch = [
+'(function(){',
+'var orig=__asyncjs__gd_js_yield_frame;',
+'var st={init:false,interval:0,unlimited:false,next:0};',
+'function norm(v){if(v===null||v===undefined)return null;v=String(v).toLowerCase();if(v==="unlimited"||v==="uncapped"||v==="inf"||v==="0")return "unlimited";var n=parseInt(v,10);if(n>=15&&n<=1000)return String(n);return null;}',
+'function readMode(){var m=window.__gdFpsMode?norm(window.__gdFpsMode):null;if(m)return m;try{var l=norm(localStorage.getItem("gdFps"));if(l)return l;}catch(e){}var q=/[?&]fps=([^&]+)/.exec(location.search);if(q){var u=norm(decodeURIComponent(q[1]));if(u)return u;}return null;}',
+'function apply(mode,target_ms){mode=norm(mode);if(!mode){if(target_ms>0&&target_ms<250){st.unlimited=false;st.interval=target_ms;}else mode="240";}if(mode){st.unlimited=(mode==="unlimited");st.interval=st.unlimited?0:1000/parseFloat(mode);if(window.__gdStoreFps){mode=window.__gdStoreFps(mode);}else{window.__gdFpsMode=mode;}}st.next=performance.now();window.__gdFpsRuntime={mode:st.unlimited?"unlimited":Math.round(1000/st.interval),interval:st.interval,unlimited:st.unlimited};console.log("[fps] "+(st.unlimited?"unlimited":Math.round(1000/st.interval)+" fps"));return st.unlimited?"unlimited":String(Math.round(1000/st.interval));}',
+'window.__gdSetFps=function(mode){return apply(mode);};',
+'function wait(ms){return new Promise(function(res){setTimeout(res,Math.max(0,Math.min(250,ms)));});}',
+'__asyncjs__gd_js_yield_frame=function(target_ms){',
+'if(!st.init){st.init=true;apply(readMode(),target_ms);}',
+'return Asyncify.handleAsync(async function(){',
+'if(document.hidden){st.next=0;await wait(50);return;}',
+'if(st.unlimited){if(!st.mcInit){st.mcInit=true;st.q=[];st.mc=new MessageChannel();st.mc.port1.onmessage=function(){var q=st.q;st.q=[];for(var i=0;i<q.length;i++)q[i]();};}await new Promise(function(res){st.q.push(res);st.mc.port2.postMessage(0);});return;}',
+'var now=performance.now();',
+'if(!st.next||st.next<now-500)st.next=now;',
+'var delay=st.next-now;',
+'if(delay>0)await wait(delay-1);',
+'st.next=Math.max(st.next+st.interval,performance.now());',
+'});',
+'};',
+'})();'
+].join('\n');
+code = code.slice(0, at) + patch + '\n' + code.slice(at);
+console.log('[fps-fix] patched frame scheduler');
+} else {
+console.warn('[fps-fix] yield_frame marker not found; skipping patch');
+}
+})();
+} catch (e) {
+console.warn('[fps-fix] patch error:', e);
 }
 var s = document.createElement('script');
 s.textContent = code;
